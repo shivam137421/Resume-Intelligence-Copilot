@@ -16,6 +16,7 @@
     "test:dashboard": "tsx server/test-checkpoint-11.ts",
     "test:core": "tsx server/test-checkpoint-12.ts",
     "test:creation": "tsx server/test-checkpoint-13.ts",
+    "test:sections": "tsx server/test-checkpoint-14.ts",
     "preview": "vite preview",
     "start": "tsx server/index.ts"
   },

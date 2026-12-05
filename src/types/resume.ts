@@ -65,6 +65,7 @@ export interface SkillCategory {
   id: string;
   category: string; // e.g. "Languages", "Frameworks & Libraries", "Databases & Cloud"
   skills: string[];
+  enabled?: boolean;
 }
 
 export interface CustomSectionItem {
@@ -80,6 +81,24 @@ export interface CustomSection {
   title: string; // e.g. "Publications", "Awards & Hackathons", "Open Source"
   items: CustomSectionItem[];
   enabled: boolean;
+  order?: number;
+}
+
+export type CoreSectionKey =
+  | 'summary'
+  | 'skills'
+  | 'experience'
+  | 'education'
+  | 'projects'
+  | 'certifications';
+
+export interface ResumeSectionConfig {
+  id: string;
+  key: CoreSectionKey | 'custom';
+  title: string;
+  enabled: boolean;
+  order: number;
+  customSectionId?: string;
 }
 
 export interface ResumeStyling {
@@ -104,6 +123,7 @@ export interface ResumeData {
   projects: ProjectItem[];
   certifications: CertificationItem[];
   customSections: CustomSection[];
+  sectionOrder?: ResumeSectionConfig[];
   latexSource?: string;
   styling: ResumeStyling;
   createdAt: string;

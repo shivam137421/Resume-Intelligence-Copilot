@@ -12,7 +12,8 @@ import {
   WorkspaceTab,
   ResumeTemplateId,
   CreateResumeOptions,
-  TemplateMetadata
+  TemplateMetadata,
+  ResumeSectionConfig
 } from '../types/resume';
 import {
   createInitialResume,
@@ -22,7 +23,13 @@ import {
   generateLatexFromResume,
   createNewResume as createNewResumeFactory,
   switchResumeTemplate,
-  RESUME_TEMPLATES
+  RESUME_TEMPLATES,
+  normalizeSectionOrder,
+  toggleResumeSection,
+  renameResumeSection,
+  moveResumeSection,
+  addCustomResumeSection,
+  removeCustomResumeSection
 } from '../utils/defaultResume';
 import { apiClient } from '../services/apiClient';
 import { supabase, isSupabaseConfigured } from '../services/supabaseClient';
@@ -71,6 +78,12 @@ export interface ResumeContextType {
   switchTemplate: (templateId: ResumeTemplateId) => void;
   availableTemplates: TemplateMetadata[];
   activeResumeId: string;
+  sectionOrder: ResumeSectionConfig[];
+  toggleSection: (sectionId: string) => void;
+  renameSection: (sectionId: string, newTitle: string) => void;
+  moveSection: (sectionId: string, direction: 'up' | 'down') => void;
+  addCustomSection: (title?: string) => void;
+  removeCustomSection: (customSectionId: string) => void;
 }
 
 export const ResumeContext = createContext<ResumeContextType | undefined>(undefined);
@@ -219,32 +232,26 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Strictly typed top-level field update
   const updateResumeField = useCallback(<K extends keyof ResumeData>(field: K, value: ResumeData[K]) => {
-    setResumeState(prev => {
-      const updated: ResumeData = {
-        ...deepCloneResume(prev),
-        [field]: value,
-        updatedAt: new Date().toISOString()
-      };
-      setResume(updated);
-      return updated;
-    });
-  }, [setResume]);
+    const updated: ResumeData = {
+      ...deepCloneResume(resume),
+      [field]: value,
+      updatedAt: new Date().toISOString()
+    };
+    setResume(updated);
+  }, [resume, setResume]);
 
   // Strictly typed header field update
   const updateHeaderField = useCallback(<K extends keyof HeaderData>(field: K, value: HeaderData[K]) => {
-    setResumeState(prev => {
-      const updated: ResumeData = {
-        ...deepCloneResume(prev),
-        header: {
-          ...deepClone(prev.header),
-          [field]: value
-        },
-        updatedAt: new Date().toISOString()
-      };
-      setResume(updated);
-      return updated;
-    });
-  }, [setResume]);
+    const updated: ResumeData = {
+      ...deepCloneResume(resume),
+      header: {
+        ...deepClone(resume.header),
+        [field]: value
+      },
+      updatedAt: new Date().toISOString()
+    };
+    setResume(updated);
+  }, [resume, setResume]);
 
   // Undo immutable navigation
   const undo = useCallback(() => {
@@ -445,13 +452,48 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Switch template layout and styling on existing resume
   const switchTemplate = useCallback(
     (templateId: ResumeTemplateId) => {
-      setResumeState(prev => {
-        const updated = switchResumeTemplate(prev, templateId);
-        setResume(updated);
-        return updated;
-      });
+      const updated = switchResumeTemplate(resume, templateId);
+      setResume(updated);
     },
-    [setResume]
+    [resume, setResume]
+  );
+
+  // Dynamic section structure & visibility controls (Checkpoint 14)
+  const sectionOrder = normalizeSectionOrder(resume);
+
+  const toggleSection = useCallback(
+    (sectionId: string) => {
+      setResume(toggleResumeSection(resume, sectionId));
+    },
+    [resume, setResume]
+  );
+
+  const renameSection = useCallback(
+    (sectionId: string, newTitle: string) => {
+      setResume(renameResumeSection(resume, sectionId, newTitle));
+    },
+    [resume, setResume]
+  );
+
+  const moveSection = useCallback(
+    (sectionId: string, direction: 'up' | 'down') => {
+      setResume(moveResumeSection(resume, sectionId, direction));
+    },
+    [resume, setResume]
+  );
+
+  const addCustomSection = useCallback(
+    (title: string = 'Publications & Awards') => {
+      setResume(addCustomResumeSection(resume, title));
+    },
+    [resume, setResume]
+  );
+
+  const removeCustomSection = useCallback(
+    (customSectionId: string) => {
+      setResume(removeCustomResumeSection(resume, customSectionId));
+    },
+    [resume, setResume]
   );
 
   // Sync active JD to safe storage when changed
@@ -506,7 +548,13 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         initializeFromTemplate,
         switchTemplate,
         availableTemplates: RESUME_TEMPLATES,
-        activeResumeId: resume.id
+        activeResumeId: resume.id,
+        sectionOrder,
+        toggleSection,
+        renameSection,
+        moveSection,
+        addCustomSection,
+        removeCustomSection
       }}
     >
       {children}

@@ -11,7 +11,9 @@ import {
   EducationItem,
   ProjectItem,
   CertificationItem,
-  CustomSection
+  CustomSection,
+  CoreSectionKey,
+  ResumeSectionConfig
 } from '../types/resume';
 
 /**
@@ -708,6 +710,282 @@ export const createSampleResume = (
 };
 
 /**
+ * Default ordered configuration for core resume sections
+ */
+export const DEFAULT_CORE_SECTIONS: Omit<ResumeSectionConfig, 'order'>[] = [
+  { id: 'summary', key: 'summary', title: 'Professional Summary', enabled: true },
+  { id: 'skills', key: 'skills', title: 'Technical Skills', enabled: true },
+  { id: 'experience', key: 'experience', title: 'Work Experience', enabled: true },
+  { id: 'projects', key: 'projects', title: 'Projects', enabled: true },
+  { id: 'education', key: 'education', title: 'Education', enabled: true },
+  { id: 'certifications', key: 'certifications', title: 'Certifications', enabled: true }
+];
+
+/**
+ * Generates initial ordered section configs combining core sections + custom sections
+ */
+export const createDefaultSectionOrder = (customSections: CustomSection[] = []): ResumeSectionConfig[] => {
+  const core: ResumeSectionConfig[] = DEFAULT_CORE_SECTIONS.map((sec, idx) => ({
+    ...sec,
+    order: idx
+  }));
+
+  const custom: ResumeSectionConfig[] = customSections.map((cs, idx) => ({
+    id: cs.id,
+    key: 'custom',
+    title: cs.title,
+    enabled: cs.enabled !== false,
+    order: core.length + idx,
+    customSectionId: cs.id
+  }));
+
+  return [...core, ...custom];
+};
+
+/**
+ * Reconciles resume.sectionOrder with existing core sections and customSections
+ */
+export const normalizeSectionOrder = (resume: ResumeData): ResumeSectionConfig[] => {
+  const existing = resume.sectionOrder || [];
+  const customMap = new Map((resume.customSections || []).map((cs) => [cs.id, cs]));
+  const result: ResumeSectionConfig[] = [];
+  const seenIds = new Set<string>();
+
+  // Preserve valid existing ordered entries
+  const sortedExisting = [...existing].sort((a, b) => a.order - b.order);
+  for (const item of sortedExisting) {
+    if (item.key === 'custom') {
+      const targetId = item.customSectionId || item.id;
+      const customSec = customMap.get(targetId);
+      if (customSec && !seenIds.has(targetId)) {
+        seenIds.add(targetId);
+        result.push({
+          ...item,
+          id: customSec.id,
+          customSectionId: customSec.id,
+          title: customSec.title,
+          enabled: customSec.enabled !== false && item.enabled !== false
+        });
+      }
+    } else if (!seenIds.has(item.id)) {
+      seenIds.add(item.id);
+      result.push({ ...item });
+    }
+  }
+
+  // Ensure any missing core sections are included
+  for (const core of DEFAULT_CORE_SECTIONS) {
+    if (!seenIds.has(core.id)) {
+      seenIds.add(core.id);
+      result.push({ ...core, order: result.length });
+    }
+  }
+
+  // Ensure any newly created customSections are included
+  for (const cs of resume.customSections || []) {
+    if (!seenIds.has(cs.id)) {
+      seenIds.add(cs.id);
+      result.push({
+        id: cs.id,
+        key: 'custom',
+        title: cs.title,
+        enabled: cs.enabled !== false,
+        order: result.length,
+        customSectionId: cs.id
+      });
+    }
+  }
+
+  return result.map((sec, idx) => ({ ...sec, order: idx }));
+};
+
+/**
+ * Checks whether a section has zero renderable content
+ */
+export const isSectionEmpty = (resume: ResumeData, section: ResumeSectionConfig): boolean => {
+  switch (section.key) {
+    case 'summary':
+      return !resume.summary || resume.summary.trim().length === 0;
+    case 'skills':
+      return (
+        !resume.skills ||
+        resume.skills.filter((c) => c.enabled !== false && c.skills.some((s) => s.trim().length > 0)).length === 0
+      );
+    case 'experience':
+      return !resume.experience || resume.experience.length === 0;
+    case 'projects':
+      return !resume.projects || resume.projects.length === 0;
+    case 'education':
+      return !resume.education || resume.education.length === 0;
+    case 'certifications':
+      return !resume.certifications || resume.certifications.length === 0;
+    case 'custom': {
+      const targetId = section.customSectionId || section.id;
+      const custom = (resume.customSections || []).find((cs) => cs.id === targetId);
+      return !custom || !custom.items || custom.items.length === 0;
+    }
+    default:
+      return true;
+  }
+};
+
+/**
+ * Returns true if the section is both enabled and contains renderable data
+ */
+export const isSectionRenderable = (resume: ResumeData, section: ResumeSectionConfig): boolean => {
+  if (!section.enabled) return false;
+  if (section.key === 'custom') {
+    const targetId = section.customSectionId || section.id;
+    const custom = (resume.customSections || []).find((cs) => cs.id === targetId);
+    if (!custom || custom.enabled === false) return false;
+  }
+  return !isSectionEmpty(resume, section);
+};
+
+/**
+ * Returns ordered sections ready for rendering in Live Preview and LaTeX export (omits disabled & empty sections)
+ */
+export const getOrderedRenderableSections = (resume: ResumeData): ResumeSectionConfig[] => {
+  return normalizeSectionOrder(resume).filter((section) => isSectionRenderable(resume, section));
+};
+
+/**
+ * Pure state transformation: toggle visibility of any core or custom section
+ */
+export const toggleResumeSection = (resume: ResumeData, sectionId: string): ResumeData => {
+  const cloned = deepCloneResume(resume);
+  const sections = normalizeSectionOrder(cloned).map((sec) =>
+    sec.id === sectionId ? { ...sec, enabled: !sec.enabled } : sec
+  );
+  const toggledTarget = sections.find((s) => s.id === sectionId);
+  const updatedCustom = (cloned.customSections || []).map((cs) =>
+    cs.id === sectionId && toggledTarget ? { ...cs, enabled: toggledTarget.enabled } : cs
+  );
+
+  return {
+    ...cloned,
+    customSections: updatedCustom,
+    sectionOrder: sections,
+    updatedAt: new Date().toISOString()
+  };
+};
+
+/**
+ * Pure state transformation: rename any core or custom section display heading
+ */
+export const renameResumeSection = (resume: ResumeData, sectionId: string, newTitle: string): ResumeData => {
+  const cloned = deepCloneResume(resume);
+  const cleanTitle = newTitle;
+  const sections = normalizeSectionOrder(cloned).map((sec) =>
+    sec.id === sectionId ? { ...sec, title: cleanTitle } : sec
+  );
+  const updatedCustom = (cloned.customSections || []).map((cs) =>
+    cs.id === sectionId ? { ...cs, title: cleanTitle } : cs
+  );
+
+  return {
+    ...cloned,
+    customSections: updatedCustom,
+    sectionOrder: sections,
+    updatedAt: new Date().toISOString()
+  };
+};
+
+/**
+ * Pure state transformation: move a section up or down in render order
+ */
+export const moveResumeSection = (
+  resume: ResumeData,
+  sectionId: string,
+  direction: 'up' | 'down'
+): ResumeData => {
+  const cloned = deepCloneResume(resume);
+  const sections = normalizeSectionOrder(cloned);
+  const index = sections.findIndex((s) => s.id === sectionId);
+  if (index === -1) return cloned;
+
+  const targetIndex = direction === 'up' ? index - 1 : index + 1;
+  if (targetIndex < 0 || targetIndex >= sections.length) return cloned;
+
+  const [moved] = sections.splice(index, 1);
+  sections.splice(targetIndex, 0, moved);
+
+  const reindexed = sections.map((sec, idx) => ({ ...sec, order: idx }));
+  return {
+    ...cloned,
+    sectionOrder: reindexed,
+    updatedAt: new Date().toISOString()
+  };
+};
+
+/**
+ * Pure state transformation: add a new custom section and register it in sectionOrder
+ */
+export const addCustomResumeSection = (
+  resume: ResumeData,
+  title: string = 'Publications & Awards'
+): ResumeData => {
+  const cloned = deepCloneResume(resume);
+  const cleanTitle = title.trim() || 'Custom Section';
+  const id = `cs-${generateUUID()}`;
+
+  const newCustomSection: CustomSection = {
+    id,
+    title: cleanTitle,
+    enabled: true,
+    items: [
+      {
+        id: `csi-${generateUUID()}`,
+        title: 'Key Achievement / Entry',
+        subtitle: '',
+        date: '',
+        bullets: ['Describe impact, metrics, or notable recognition.']
+      }
+    ]
+  };
+
+  const updatedCustom = [...(cloned.customSections || []), newCustomSection];
+  const currentSections = normalizeSectionOrder(cloned);
+  const updatedSections: ResumeSectionConfig[] = [
+    ...currentSections,
+    {
+      id,
+      key: 'custom',
+      title: cleanTitle,
+      enabled: true,
+      order: currentSections.length,
+      customSectionId: id
+    }
+  ];
+
+  return {
+    ...cloned,
+    customSections: updatedCustom,
+    sectionOrder: updatedSections,
+    updatedAt: new Date().toISOString()
+  };
+};
+
+/**
+ * Pure state transformation: remove a custom section and clean up sectionOrder
+ */
+export const removeCustomResumeSection = (resume: ResumeData, customSectionId: string): ResumeData => {
+  const cloned = deepCloneResume(resume);
+  const updatedCustom = (cloned.customSections || []).filter((cs) => cs.id !== customSectionId);
+  const updatedSections = normalizeSectionOrder({
+    ...cloned,
+    customSections: updatedCustom
+  });
+
+  return {
+    ...cloned,
+    customSections: updatedCustom,
+    sectionOrder: updatedSections,
+    updatedAt: new Date().toISOString()
+  };
+};
+
+/**
  * Master factory function supporting start from scratch or from pre-populated professional templates
  */
 export const createNewResume = (options: CreateResumeOptions = {}): ResumeData => {
@@ -720,11 +998,15 @@ export const createNewResume = (options: CreateResumeOptions = {}): ResumeData =
     targetRole = ''
   } = options;
 
-  if (fromScratch || sampleData === false) {
-    return createEmptyResume(title, templateId, authorName, targetRole);
-  }
+  const created =
+    fromScratch || sampleData === false
+      ? createEmptyResume(title, templateId, authorName, targetRole)
+      : createSampleResume(templateId, title, authorName, targetRole);
 
-  return createSampleResume(templateId, title, authorName, targetRole);
+  return {
+    ...created,
+    sectionOrder: createDefaultSectionOrder(created.customSections)
+  };
 };
 
 /**
@@ -808,6 +1090,74 @@ export const createInitialVersions = (baseResume: ResumeData): ResumeVersion[] =
  * Generate readable LaTeX markup for previewing state synchrony
  */
 export const generateLatexFromResume = (resume: ResumeData): string => {
+  const renderableSections = getOrderedRenderableSections(resume);
+
+  const renderSectionLatex = (section: ResumeSectionConfig): string => {
+    switch (section.key) {
+      case 'summary':
+        return `%-----------SUMMARY-----------\n\\section{${section.title}}\n${resume.summary}`;
+      case 'skills': {
+        const visibleSkills = resume.skills.filter((s) => s.enabled !== false && s.skills.length > 0);
+        return `%-----------TECHNICAL SKILLS-----------\n\\section{${section.title}}\n\\begin{itemize}[leftmargin=0.15in, label={}]\n${visibleSkills
+          .map((s) => `  \\small{\\item{\\textbf{${s.category}}: ${s.skills.join(', ')}}}`)
+          .join('\n')}\n\\end{itemize}`;
+      }
+      case 'experience':
+        return `%-----------EXPERIENCE-----------\n\\section{${section.title}}\n\\begin{itemize}[leftmargin=0.15in, label={}]\n${resume.experience
+          .map(
+            (exp) => `  \\item
+    \\begin{tabular*}{0.97\\textwidth}[t]{l@{\\extracolsep{\\fill}}r}
+      \\textbf{${exp.company}} & ${exp.startDate} -- ${exp.current ? 'Present' : exp.endDate} \\\\
+      \\textit{\\small ${exp.position}} & \\textit{\\small ${exp.location}} \\\\
+    \\end{tabular*}\\vspace{-5pt}
+    \\begin{itemize}
+${exp.bullets.map((b) => `      \\item ${b}`).join('\n')}
+    \\end{itemize}`
+          )
+          .join('\n\n')}\n\\end{itemize}`;
+      case 'projects':
+        return `%-----------PROJECTS-----------\n\\section{${section.title}}\n\\begin{itemize}[leftmargin=0.15in, label={}]\n${resume.projects
+          .map(
+            (p) => `  \\item
+    \\textbf{${p.title}} $|$ \\emph{${p.technologies.join(', ')}} \\\\
+    \\begin{itemize}
+${p.bullets.map((b) => `      \\item ${b}`).join('\n')}
+    \\end{itemize}`
+          )
+          .join('\n')}\n\\end{itemize}`;
+      case 'education':
+        return `%-----------EDUCATION-----------\n\\section{${section.title}}\n\\begin{itemize}[leftmargin=0.15in, label={}]\n${resume.education
+          .map(
+            (edu) => `  \\item
+    \\begin{tabular*}{0.97\\textwidth}[t]{l@{\\extracolsep{\\fill}}r}
+      \\textbf{${edu.institution}} & ${edu.startDate} -- ${edu.endDate} \\\\
+      \\textit{\\small ${edu.degree}} & \\textit{\\small ${edu.location}} \\\\
+    \\end{tabular*}`
+          )
+          .join('\n')}\n\\end{itemize}`;
+      case 'certifications':
+        return `%-----------CERTIFICATIONS-----------\n\\section{${section.title}}\n\\begin{itemize}[leftmargin=0.15in, label={}]\n${resume.certifications
+          .map((c) => `  \\small{\\item{\\textbf{${c.name}} -- ${c.issuer} (${c.date})}}`)
+          .join('\n')}\n\\end{itemize}`;
+      case 'custom': {
+        const targetId = section.customSectionId || section.id;
+        const custom = resume.customSections.find((cs) => cs.id === targetId);
+        if (!custom) return '';
+        return `%-----------CUSTOM SECTION-----------\n\\section{${section.title}}\n\\begin{itemize}[leftmargin=0.15in, label={}]\n${custom.items
+          .map(
+            (item) => `  \\item
+    \\textbf{${item.title}}${item.subtitle ? ` -- \\textit{${item.subtitle}}` : ''} \\\\
+    \\begin{itemize}
+${item.bullets.map((b) => `      \\item ${b}`).join('\n')}
+    \\end{itemize}`
+          )
+          .join('\n')}\n\\end{itemize}`;
+      }
+      default:
+        return '';
+    }
+  };
+
   return `%-------------------------
 % Resume in LaTeX - Auto Generated by ResumeSync
 % Document: ${resume.title}
@@ -854,48 +1204,7 @@ export const generateLatexFromResume = (resume: ResumeData): string => {
     ${resume.header.location} $|$ \\href{https://${resume.header.links[0]?.url || 'linkedin.com'}}{\\underline{${resume.header.links[0]?.label || 'LinkedIn'}}}
 \\end{center}
 
-%-----------SUMMARY-----------
-\\section{Professional Summary}
-${resume.summary}
-
-%-----------EXPERIENCE-----------
-\\section{Experience}
-\\begin{itemize}[leftmargin=0.15in, label={}]
-${resume.experience.map(exp => `  \\item
-    \\begin{tabular*}{0.97\\textwidth}[t]{l@{\\extracolsep{\\fill}}r}
-      \\textbf{${exp.company}} & ${exp.startDate} -- ${exp.endDate} \\\\
-      \\textit{\\small ${exp.position}} & \\textit{\\small ${exp.location}} \\\\
-    \\end{tabular*}\\vspace{-5pt}
-    \\begin{itemize}
-${exp.bullets.map(b => `      \\item ${b}`).join('\n')}
-    \\end{itemize}`).join('\n\n')}
-\\end{itemize}
-
-%-----------PROJECTS-----------
-\\section{Projects}
-\\begin{itemize}[leftmargin=0.15in, label={}]
-${resume.projects.map(p => `  \\item
-    \\textbf{${p.title}} $|$ \\emph{${p.technologies.join(', ')}} \\\\
-    \\begin{itemize}
-${p.bullets.map(b => `      \\item ${b}`).join('\n')}
-    \\end{itemize}`).join('\n')}
-\\end{itemize}
-
-%-----------EDUCATION-----------
-\\section{Education}
-\\begin{itemize}[leftmargin=0.15in, label={}]
-${resume.education.map(edu => `  \\item
-    \\begin{tabular*}{0.97\\textwidth}[t]{l@{\\extracolsep{\\fill}}r}
-      \\textbf{${edu.institution}} & ${edu.startDate} -- ${edu.endDate} \\\\
-      \\textit{\\small ${edu.degree}} & \\textit{\\small ${edu.location}} \\\\
-    \\end{tabular*}`).join('\n')}
-\\end{itemize}
-
-%-----------TECHNICAL SKILLS-----------
-\\section{Technical Skills}
-\\begin{itemize}[leftmargin=0.15in, label={}]
-${resume.skills.map(s => `  \\small{\\item{\\textbf{${s.category}}: ${s.skills.join(', ')}}}`).join('\n')}
-\\end{itemize}
+${renderableSections.map(renderSectionLatex).filter(Boolean).join('\n\n')}
 
 \\end{document}
 `;

@@ -1,0 +1,394 @@
+import React, { useRef, useState } from 'react';
+import { Palette, Download, ExternalLink, Eye } from 'lucide-react';
+import { useResume } from '../../context/ResumeContext';
+import { ResumeTemplateId, ResumeSectionConfig } from '../../types/resume';
+import { getOrderedRenderableSections } from '../../utils/defaultResume';
+
+export interface ResumePreviewProps {
+  onSwitchToEditor?: () => void;
+}
+
+export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }) => {
+  const { resume, setResume, switchTemplate } = useResume();
+  const [zoom, setZoom] = useState<number>(100);
+  const previewRef = useRef<HTMLDivElement>(null);
+
+  const templates: { id: ResumeTemplateId; name: string }[] = [
+    { id: 'ats-minimal', name: 'ATS Minimal' },
+    { id: 'modern-engineering', name: 'Modern Engineering' },
+    { id: 'executive', name: 'Executive' },
+    { id: 'one-page-clean', name: 'One-Page Clean' }
+  ];
+
+  const handleColorChange = (color: string) => {
+    setResume({
+      ...resume,
+      styling: { ...resume.styling, primaryColor: color },
+      updatedAt: new Date().toISOString()
+    });
+  };
+
+  // Dynamically compute ordered & non-empty enabled sections
+  const renderableSections = getOrderedRenderableSections(resume);
+
+  const renderSectionContent = (section: ResumeSectionConfig) => {
+    const primaryColor = resume.styling?.primaryColor || '#0c8ee9';
+
+    switch (section.key) {
+      case 'summary':
+        return (
+          <div key={section.id} className="space-y-1" id={`preview-section-${section.id}`}>
+            <h2
+              className="text-xs font-bold uppercase tracking-wider border-b border-slate-200 pb-1"
+              style={{ color: primaryColor }}
+            >
+              {section.title}
+            </h2>
+            <p className="text-xs leading-relaxed text-slate-800 pt-1">{resume.summary}</p>
+          </div>
+        );
+
+      case 'skills': {
+        const activeCategories = resume.skills.filter(
+          (sk) => sk.enabled !== false && sk.skills.length > 0
+        );
+        if (activeCategories.length === 0) return null;
+
+        return (
+          <div key={section.id} className="space-y-1.5" id={`preview-section-${section.id}`}>
+            <h2
+              className="text-xs font-bold uppercase tracking-wider border-b border-slate-200 pb-1"
+              style={{ color: primaryColor }}
+            >
+              {section.title}
+            </h2>
+            <div className="space-y-1 text-xs pt-0.5">
+              {activeCategories.map((sk) => (
+                <div key={sk.id} className="flex">
+                  <span className="font-semibold text-slate-900 w-44 shrink-0">{sk.category}:</span>
+                  <span className="text-slate-800">{sk.skills.join(', ')}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      }
+
+      case 'experience':
+        return (
+          <div key={section.id} className="space-y-3" id={`preview-section-${section.id}`}>
+            <h2
+              className="text-xs font-bold uppercase tracking-wider border-b border-slate-200 pb-1"
+              style={{ color: primaryColor }}
+            >
+              {section.title}
+            </h2>
+            {resume.experience.map((exp) => (
+              <div key={exp.id} className="space-y-1 text-xs">
+                <div className="flex justify-between items-baseline">
+                  <span className="font-bold text-slate-900 text-sm">{exp.position}</span>
+                  <span className="text-slate-600 text-[11px] font-medium">
+                    {exp.startDate} – {exp.current ? 'Present' : exp.endDate}
+                  </span>
+                </div>
+                <div className="flex justify-between items-baseline italic text-slate-700">
+                  <span>{exp.company}</span>
+                  <span>{exp.location}</span>
+                </div>
+                {exp.bullets.length > 0 && (
+                  <ul className="list-disc list-outside ml-4 space-y-1 text-slate-800 pt-1">
+                    {exp.bullets.map((bullet, bIdx) => (
+                      <li key={bIdx} className="leading-relaxed">
+                        {bullet}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+        );
+
+      case 'projects':
+        return (
+          <div key={section.id} className="space-y-2.5" id={`preview-section-${section.id}`}>
+            <h2
+              className="text-xs font-bold uppercase tracking-wider border-b border-slate-200 pb-1"
+              style={{ color: primaryColor }}
+            >
+              {section.title}
+            </h2>
+            {resume.projects.map((proj) => (
+              <div key={proj.id} className="text-xs space-y-1">
+                <div className="flex justify-between font-bold text-slate-900">
+                  <span>{proj.title}</span>
+                  {proj.githubUrl && (
+                    <a
+                      href={proj.githubUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] font-normal text-slate-600 hover:underline flex items-center space-x-0.5"
+                    >
+                      <span>[GitHub]</span>
+                    </a>
+                  )}
+                </div>
+                {proj.description && <p className="text-slate-700 italic">{proj.description}</p>}
+                {proj.bullets.length > 0 && (
+                  <ul className="list-disc list-outside ml-4 space-y-0.5 text-slate-800">
+                    {proj.bullets.map((b, bIdx) => (
+                      <li key={bIdx}>{b}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+        );
+
+      case 'education':
+        return (
+          <div key={section.id} className="space-y-2" id={`preview-section-${section.id}`}>
+            <h2
+              className="text-xs font-bold uppercase tracking-wider border-b border-slate-200 pb-1"
+              style={{ color: primaryColor }}
+            >
+              {section.title}
+            </h2>
+            {resume.education.map((edu) => (
+              <div key={edu.id} className="text-xs space-y-0.5">
+                <div className="flex justify-between font-bold text-slate-900">
+                  <span>{edu.institution}</span>
+                  <span className="text-slate-600 text-[11px] font-normal">
+                    {edu.startDate} – {edu.endDate}
+                  </span>
+                </div>
+                <div className="flex justify-between text-slate-700 italic">
+                  <span>
+                    {edu.degree}
+                    {edu.fieldOfStudy ? ` in ${edu.fieldOfStudy}` : ''}
+                  </span>
+                  {edu.gpa && <span className="font-normal">GPA: {edu.gpa}</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+
+      case 'certifications':
+        return (
+          <div key={section.id} className="space-y-2" id={`preview-section-${section.id}`}>
+            <h2
+              className="text-xs font-bold uppercase tracking-wider border-b border-slate-200 pb-1"
+              style={{ color: primaryColor }}
+            >
+              {section.title}
+            </h2>
+            <div className="space-y-1 text-xs">
+              {resume.certifications.map((c) => (
+                <div key={c.id} className="flex justify-between">
+                  <span className="font-semibold text-slate-900">
+                    {c.name} — {c.issuer}
+                  </span>
+                  <span className="text-slate-600">{c.date}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+
+      case 'custom': {
+        const targetId = section.customSectionId || section.id;
+        const cs = resume.customSections.find((item) => item.id === targetId);
+        if (!cs || !cs.enabled || cs.items.length === 0) return null;
+
+        return (
+          <div key={section.id} className="space-y-2" id={`preview-section-${section.id}`}>
+            <h2
+              className="text-xs font-bold uppercase tracking-wider border-b border-slate-200 pb-1"
+              style={{ color: primaryColor }}
+            >
+              {section.title}
+            </h2>
+            <div className="space-y-1.5 text-xs">
+              {cs.items.map((item) => (
+                <div key={item.id} className="space-y-0.5">
+                  <div className="flex justify-between items-baseline">
+                    <span className="font-semibold text-slate-900">{item.title}</span>
+                    {item.date && <span className="text-[11px] text-slate-600">{item.date}</span>}
+                  </div>
+                  {item.bullets.map((b, bIdx) => (
+                    <p key={bIdx} className="text-slate-800 pl-2 border-l-2 border-slate-200">
+                      {b}
+                    </p>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      }
+
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="flex-1 flex flex-col space-y-4 animate-in fade-in duration-150">
+      {/* Toolbar Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between pb-3 border-b border-slate-800 gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-white flex items-center gap-2">
+            <Eye className="w-5 h-5 text-emerald-400" />
+            Live Document Paper Preview
+          </h1>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Dynamic schema rendering — hidden and empty sections are gracefully omitted.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Template Switcher Pills */}
+          <div className="flex items-center space-x-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+            {templates.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => switchTemplate(t.id)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
+                  resume.templateId === t.id
+                    ? 'bg-brand-600 text-white shadow'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {t.name}
+              </button>
+            ))}
+          </div>
+
+          {/* Accent Color Palette */}
+          <div className="flex items-center space-x-1.5 bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-800">
+            <Palette className="w-3.5 h-3.5 text-slate-400" />
+            {['#0c8ee9', '#10b981', '#6366f1', '#f59e0b', '#0f172a', '#e11d48'].map((color) => (
+              <button
+                key={color}
+                type="button"
+                onClick={() => handleColorChange(color)}
+                className={`w-4 h-4 rounded-full transition-transform ${
+                  resume.styling?.primaryColor === color ? 'ring-2 ring-white scale-110' : 'hover:scale-105'
+                }`}
+                style={{ backgroundColor: color }}
+              />
+            ))}
+          </div>
+
+          {/* Zoom Control */}
+          <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl px-2 py-1 space-x-2 text-xs">
+            <button
+              type="button"
+              onClick={() => setZoom(Math.max(75, zoom - 10))}
+              className="text-slate-400 hover:text-white"
+            >
+              -
+            </button>
+            <span className="font-mono text-slate-300">{zoom}%</span>
+            <button
+              type="button"
+              onClick={() => setZoom(Math.min(130, zoom + 10))}
+              className="text-slate-400 hover:text-white"
+            >
+              +
+            </button>
+          </div>
+
+          {onSwitchToEditor && (
+            <button
+              type="button"
+              onClick={onSwitchToEditor}
+              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-xl border border-slate-700 transition-colors"
+            >
+              Customize Sections
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="flex items-center space-x-1.5 px-3 py-1.5 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-xl shadow-sm transition-all"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Print / PDF</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Live Paper Canvas */}
+      <div className="flex justify-center p-4 sm:p-8 bg-slate-900/60 rounded-2xl border border-slate-800/80 overflow-x-auto custom-scrollbar">
+        <div
+          ref={previewRef}
+          id="resume-document-paper"
+          className="w-full max-w-[800px] min-h-[1040px] bg-white text-slate-900 shadow-2xl rounded-sm p-8 md:p-12 space-y-5 select-text transition-transform duration-200"
+          style={{
+            transform: `scale(${zoom / 100})`,
+            transformOrigin: 'top center',
+            fontFamily:
+              resume.styling?.fontFamily === 'serif'
+                ? 'Merriweather, Georgia, serif'
+                : resume.styling?.fontFamily === 'mono'
+                ? 'JetBrains Mono, monospace'
+                : 'Inter, sans-serif'
+          }}
+        >
+          {/* Header Block */}
+          <div className="text-center space-y-1.5 border-b border-slate-200 pb-5">
+            <h1
+              className="text-2xl md:text-3xl font-bold tracking-tight uppercase"
+              style={{ color: resume.styling?.primaryColor || '#0c8ee9' }}
+            >
+              {resume.header.fullName || 'YOUR NAME'}
+            </h1>
+            {resume.header.headline && (
+              <p className="text-sm font-semibold text-slate-700 tracking-wide">{resume.header.headline}</p>
+            )}
+            <div className="flex flex-wrap justify-center items-center gap-2 text-xs text-slate-600 pt-1">
+              {resume.header.location && <span>{resume.header.location}</span>}
+              {resume.header.phone && <span>• {resume.header.phone}</span>}
+              {resume.header.email && <span>• {resume.header.email}</span>}
+            </div>
+
+            {/* Links */}
+            {resume.header.links.filter((l) => l.enabled && l.url).length > 0 && (
+              <div className="flex flex-wrap justify-center gap-3 text-xs pt-1">
+                {resume.header.links
+                  .filter((l) => l.enabled && l.url)
+                  .map((link) => (
+                    <a
+                      key={link.id}
+                      href={link.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium hover:underline flex items-center space-x-1"
+                      style={{ color: resume.styling?.primaryColor || '#0c8ee9' }}
+                    >
+                      <span>{link.label}</span>
+                      <ExternalLink className="w-2.5 h-2.5" />
+                    </a>
+                  ))}
+              </div>
+            )}
+          </div>
+
+          {/* Dynamically Rendered Active & Non-Empty Sections */}
+          {renderableSections.length === 0 ? (
+            <div className="py-16 text-center text-slate-400 text-xs italic border border-dashed border-slate-200 rounded-lg">
+              All sections are either empty or toggled off. Add content or enable a section in Visual Editor.
+            </div>
+          ) : (
+            renderableSections.map(renderSectionContent)
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

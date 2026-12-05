@@ -1,0 +1,1272 @@
+import React, { useState } from 'react';
+import {
+  User,
+  Briefcase,
+  GraduationCap,
+  FolderGit2,
+  Award,
+  Sparkles,
+  Plus,
+  Trash2,
+  ChevronDown,
+  ChevronUp,
+  Wand2,
+  Globe,
+  Bookmark,
+  Eye,
+  EyeOff,
+  Layers,
+  AlertCircle,
+  GripVertical
+} from 'lucide-react';
+import { useResume } from '../../context/ResumeContext';
+import {
+  ExperienceItem,
+  ProjectItem,
+  EducationItem,
+  SkillCategory,
+  CertificationItem,
+  CustomSection,
+  CustomSectionItem,
+  HeaderData,
+  SocialLink,
+  ResumeSectionConfig
+} from '../../types/resume';
+import { generateUUID, isSectionEmpty } from '../../utils/defaultResume';
+
+const QUICK_CUSTOM_PRESETS = ['Publications', 'Awards & Honors', 'Open Source', 'Volunteer Experience'];
+
+export const VisualEditor: React.FC = () => {
+  const {
+    resume,
+    setResume,
+    sectionOrder,
+    toggleSection,
+    renameSection,
+    moveSection,
+    addCustomSection,
+    removeCustomSection,
+    addToLibrary
+  } = useResume();
+
+  const [newCustomTitle, setNewCustomTitle] = useState('');
+  const [librarySavedId, setLibrarySavedId] = useState<string | null>(null);
+
+  // Header & Link Helpers
+  const handleHeaderChange = <K extends keyof HeaderData>(field: K, value: HeaderData[K]) => {
+    setResume({
+      ...resume,
+      header: { ...resume.header, [field]: value },
+      updatedAt: new Date().toISOString()
+    });
+  };
+
+  const handleLinkChange = <K extends keyof SocialLink>(index: number, field: K, value: SocialLink[K]) => {
+    const newLinks = [...resume.header.links];
+    newLinks[index] = { ...newLinks[index], [field]: value };
+    handleHeaderChange('links', newLinks);
+  };
+
+  const addLink = () => {
+    const newLinks: SocialLink[] = [
+      ...resume.header.links,
+      { id: `lnk-${generateUUID()}`, platform: 'other', label: 'Website', url: 'https://', enabled: true }
+    ];
+    handleHeaderChange('links', newLinks);
+  };
+
+  // Skill Category Helpers (Customizable Categories + Toggle + Reorder)
+  const addSkillCategory = () => {
+    const updated: SkillCategory[] = [
+      ...resume.skills,
+      { id: `sk-${generateUUID()}`, category: 'Tools & Platforms', skills: [], enabled: true }
+    ];
+    setResume({ ...resume, skills: updated, updatedAt: new Date().toISOString() });
+  };
+
+  const updateSkillCategory = (index: number, partial: Partial<SkillCategory>) => {
+    const updated = [...resume.skills];
+    updated[index] = { ...updated[index], ...partial };
+    setResume({ ...resume, skills: updated, updatedAt: new Date().toISOString() });
+  };
+
+  const removeSkillCategory = (index: number) => {
+    const updated = resume.skills.filter((_, i) => i !== index);
+    setResume({ ...resume, skills: updated, updatedAt: new Date().toISOString() });
+  };
+
+  const moveSkillCategory = (index: number, direction: 'up' | 'down') => {
+    const targetIdx = direction === 'up' ? index - 1 : index + 1;
+    if (targetIdx < 0 || targetIdx >= resume.skills.length) return;
+    const list = [...resume.skills];
+    const [moved] = list.splice(index, 1);
+    list.splice(targetIdx, 0, moved);
+    setResume({ ...resume, skills: list, updatedAt: new Date().toISOString() });
+  };
+
+  // Experience Helpers
+  const addExperience = () => {
+    const newItem: ExperienceItem = {
+      id: `exp-${generateUUID()}`,
+      company: 'New Company',
+      position: 'Software Engineer',
+      location: 'City, State',
+      startDate: '2024-01',
+      endDate: 'Present',
+      current: true,
+      bullets: ['Engineered scalable services improving latency by 30%.']
+    };
+    setResume({ ...resume, experience: [newItem, ...resume.experience], updatedAt: new Date().toISOString() });
+  };
+
+  const updateExperience = (index: number, updatedItem: ExperienceItem) => {
+    const list = [...resume.experience];
+    list[index] = updatedItem;
+    setResume({ ...resume, experience: list, updatedAt: new Date().toISOString() });
+  };
+
+  const removeExperience = (index: number) => {
+    const list = resume.experience.filter((_, i) => i !== index);
+    setResume({ ...resume, experience: list, updatedAt: new Date().toISOString() });
+  };
+
+  const moveExperience = (index: number, direction: 'up' | 'down') => {
+    const newIdx = direction === 'up' ? index - 1 : index + 1;
+    if (newIdx < 0 || newIdx >= resume.experience.length) return;
+    const list = [...resume.experience];
+    const [moved] = list.splice(index, 1);
+    list.splice(newIdx, 0, moved);
+    setResume({ ...resume, experience: list, updatedAt: new Date().toISOString() });
+  };
+
+  // Project Helpers
+  const addProject = () => {
+    const newItem: ProjectItem = {
+      id: `proj-${generateUUID()}`,
+      title: 'New Project',
+      description: 'Full stack application overview.',
+      technologies: ['TypeScript', 'React', 'Node.js'],
+      bullets: ['Built responsive interface and backend API achieving 99.9% uptime.'],
+      githubUrl: 'https://github.com/example/repo'
+    };
+    setResume({ ...resume, projects: [newItem, ...resume.projects], updatedAt: new Date().toISOString() });
+  };
+
+  const updateProject = (index: number, updatedItem: ProjectItem) => {
+    const list = [...resume.projects];
+    list[index] = updatedItem;
+    setResume({ ...resume, projects: list, updatedAt: new Date().toISOString() });
+  };
+
+  const removeProject = (index: number) => {
+    const list = resume.projects.filter((_, i) => i !== index);
+    setResume({ ...resume, projects: list, updatedAt: new Date().toISOString() });
+  };
+
+  const moveProject = (index: number, direction: 'up' | 'down') => {
+    const newIdx = direction === 'up' ? index - 1 : index + 1;
+    if (newIdx < 0 || newIdx >= resume.projects.length) return;
+    const list = [...resume.projects];
+    const [moved] = list.splice(index, 1);
+    list.splice(newIdx, 0, moved);
+    setResume({ ...resume, projects: list, updatedAt: new Date().toISOString() });
+  };
+
+  // Education Helpers
+  const addEducation = () => {
+    const newItem: EducationItem = {
+      id: `edu-${generateUUID()}`,
+      institution: 'University Name',
+      degree: 'B.S.',
+      fieldOfStudy: 'Computer Science',
+      location: 'City, State',
+      startDate: '2019-08',
+      endDate: '2023-05',
+      gpa: '3.8/4.0'
+    };
+    setResume({ ...resume, education: [...resume.education, newItem], updatedAt: new Date().toISOString() });
+  };
+
+  const updateEducation = (index: number, updatedItem: EducationItem) => {
+    const list = [...resume.education];
+    list[index] = updatedItem;
+    setResume({ ...resume, education: list, updatedAt: new Date().toISOString() });
+  };
+
+  const removeEducation = (index: number) => {
+    const list = resume.education.filter((_, i) => i !== index);
+    setResume({ ...resume, education: list, updatedAt: new Date().toISOString() });
+  };
+
+  // Certification Helpers
+  const addCertification = () => {
+    const newItem: CertificationItem = {
+      id: `cert-${generateUUID()}`,
+      name: 'AWS Certified Solutions Architect',
+      issuer: 'Amazon Web Services',
+      date: '2024-01'
+    };
+    setResume({ ...resume, certifications: [...resume.certifications, newItem], updatedAt: new Date().toISOString() });
+  };
+
+  const updateCertification = (index: number, updatedItem: CertificationItem) => {
+    const list = [...resume.certifications];
+    list[index] = updatedItem;
+    setResume({ ...resume, certifications: list, updatedAt: new Date().toISOString() });
+  };
+
+  const removeCertification = (index: number) => {
+    const list = resume.certifications.filter((_, i) => i !== index);
+    setResume({ ...resume, certifications: list, updatedAt: new Date().toISOString() });
+  };
+
+  // Custom Section Helpers
+  const updateCustomSection = (customId: string, updated: CustomSection) => {
+    const list = resume.customSections.map((cs) => (cs.id === customId ? updated : cs));
+    setResume({ ...resume, customSections: list, updatedAt: new Date().toISOString() });
+  };
+
+  const addCustomSectionItem = (customId: string) => {
+    const target = resume.customSections.find((cs) => cs.id === customId);
+    if (!target) return;
+    const newItem: CustomSectionItem = {
+      id: `csi-${generateUUID()}`,
+      title: 'New Achievement / Entry',
+      subtitle: '',
+      date: '2025',
+      bullets: ['Describe impact or notable recognition.']
+    };
+    updateCustomSection(customId, { ...target, items: [...target.items, newItem] });
+  };
+
+  const handleAddCustomSectionSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = newCustomTitle.trim() || 'Awards & Publications';
+    addCustomSection(title);
+    setNewCustomTitle('');
+  };
+
+  const renderSectionIcon = (section: ResumeSectionConfig) => {
+    switch (section.key) {
+      case 'summary':
+        return <Sparkles className="w-4 h-4 text-amber-400" />;
+      case 'skills':
+        return <Wand2 className="w-4 h-4 text-indigo-400" />;
+      case 'experience':
+        return <Briefcase className="w-4 h-4 text-emerald-400" />;
+      case 'projects':
+        return <FolderGit2 className="w-4 h-4 text-purple-400" />;
+      case 'education':
+        return <GraduationCap className="w-4 h-4 text-cyan-400" />;
+      case 'certifications':
+        return <Award className="w-4 h-4 text-amber-400" />;
+      case 'custom':
+        return <Layers className="w-4 h-4 text-brand-400" />;
+    }
+  };
+
+  const renderSectionBody = (section: ResumeSectionConfig) => {
+    switch (section.key) {
+      case 'summary':
+        return (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <span>Concise 2-4 sentence career summary tailored to your target role</span>
+              <span className="font-mono">{resume.summary.split(/\s+/).filter(Boolean).length} words</span>
+            </div>
+            <textarea
+              rows={3}
+              value={resume.summary}
+              onChange={(e) => setResume({ ...resume, summary: e.target.value, updatedAt: new Date().toISOString() })}
+              placeholder="Write a concise 2-3 sentence professional summary..."
+              className="w-full p-3 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-brand-500 leading-relaxed"
+              id="editor-summary-textarea"
+            />
+          </div>
+        );
+
+      case 'skills':
+        return (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] text-slate-400">
+                Customize skill category headings, toggle visibility, or reorder categories
+              </span>
+              <button
+                type="button"
+                onClick={addSkillCategory}
+                className="px-2.5 py-1 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg flex items-center space-x-1"
+                id="editor-add-skill-category"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Category</span>
+              </button>
+            </div>
+
+            {resume.skills.length === 0 ? (
+              <div className="p-4 rounded-xl bg-slate-900/50 border border-dashed border-slate-700 text-center text-xs text-slate-400">
+                No skill categories yet. Empty sections are omitted from preview. Click "+ Add Category" to add one.
+              </div>
+            ) : (
+              resume.skills.map((skillCat, catIdx) => {
+                const isCatEnabled = skillCat.enabled !== false;
+                return (
+                  <div
+                    key={skillCat.id}
+                    className={`p-3 rounded-xl border space-y-2 text-xs transition-opacity ${
+                      isCatEnabled
+                        ? 'bg-slate-900/70 border-slate-700/70'
+                        : 'bg-slate-900/30 border-slate-800 opacity-60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <input
+                        type="text"
+                        value={skillCat.category}
+                        onChange={(e) => updateSkillCategory(catIdx, { category: e.target.value })}
+                        placeholder="Category Name"
+                        className="bg-transparent font-semibold text-brand-300 focus:outline-none border-b border-slate-700 focus:border-brand-500 flex-1"
+                      />
+                      <div className="flex items-center space-x-1">
+                        <button
+                          type="button"
+                          disabled={catIdx === 0}
+                          onClick={() => moveSkillCategory(catIdx, 'up')}
+                          className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                          title="Move Category Up"
+                        >
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={catIdx === resume.skills.length - 1}
+                          onClick={() => moveSkillCategory(catIdx, 'down')}
+                          className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                          title="Move Category Down"
+                        >
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateSkillCategory(catIdx, { enabled: !isCatEnabled })}
+                          className={`p-1 rounded transition-colors ${
+                            isCatEnabled ? 'text-emerald-400 hover:bg-slate-800' : 'text-slate-500 hover:text-slate-300'
+                          }`}
+                          title={isCatEnabled ? 'Hide category in preview' : 'Show category in preview'}
+                        >
+                          {isCatEnabled ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeSkillCategory(catIdx)}
+                          className="p-1 text-slate-400 hover:text-rose-400"
+                          title="Remove skill category"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      value={skillCat.skills.join(', ')}
+                      onChange={(e) =>
+                        updateSkillCategory(catIdx, {
+                          skills: e.target.value
+                            .split(',')
+                            .map((s) => s.trim())
+                            .filter(Boolean)
+                        })
+                      }
+                      placeholder="Comma separated skills: e.g. React, TypeScript, Node.js"
+                      className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
+                    />
+                  </div>
+                );
+              })
+            )}
+          </div>
+        );
+
+      case 'experience':
+        return (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] text-slate-400">
+                {resume.experience.length} position{resume.experience.length === 1 ? '' : 's'}
+              </span>
+              <button
+                type="button"
+                onClick={addExperience}
+                className="px-2.5 py-1 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg flex items-center space-x-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Position</span>
+              </button>
+            </div>
+
+            {resume.experience.length === 0 ? (
+              <div className="p-4 rounded-xl bg-slate-900/50 border border-dashed border-slate-700 text-center text-xs text-slate-400">
+                No work experience entries yet. Empty sections are omitted from preview.
+              </div>
+            ) : (
+              resume.experience.map((exp, idx) => (
+                <div key={exp.id} className="p-4 bg-slate-900/60 border border-slate-700/60 rounded-xl space-y-3 text-xs">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <span className="font-semibold text-slate-300">
+                      Position #{idx + 1}: {exp.position || 'Role'}
+                    </span>
+                    <div className="flex items-center space-x-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveExperience(idx, 'up')}
+                        className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                        title="Move Up"
+                      >
+                        <ChevronUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === resume.experience.length - 1}
+                        onClick={() => moveExperience(idx, 'down')}
+                        className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                        title="Move Down"
+                      >
+                        <ChevronDown className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-400 mb-1">Company</label>
+                      <input
+                        type="text"
+                        value={exp.company}
+                        onChange={(e) => updateExperience(idx, { ...exp, company: e.target.value })}
+                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1">Position / Title</label>
+                      <input
+                        type="text"
+                        value={exp.position}
+                        onChange={(e) => updateExperience(idx, { ...exp, position: e.target.value })}
+                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1">Start Date</label>
+                      <input
+                        type="text"
+                        value={exp.startDate}
+                        onChange={(e) => updateExperience(idx, { ...exp, startDate: e.target.value })}
+                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1">End Date</label>
+                      <input
+                        type="text"
+                        value={exp.endDate}
+                        onChange={(e) => updateExperience(idx, { ...exp, endDate: e.target.value })}
+                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-slate-400 font-medium">Achievement Bullets</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          addToLibrary({
+                            category: 'experience',
+                            title: `${exp.position} at ${exp.company}`,
+                            data: exp,
+                            tags: [exp.company]
+                          });
+                          setLibrarySavedId(exp.id);
+                          setTimeout(() => setLibrarySavedId(null), 2000);
+                        }}
+                        className="text-[11px] text-amber-400 hover:underline flex items-center space-x-1"
+                      >
+                        <Bookmark className="w-3 h-3" />
+                        <span>{librarySavedId === exp.id ? 'Saved!' : 'Save to Content Library'}</span>
+                      </button>
+                    </div>
+                    {exp.bullets.map((b, bIdx) => (
+                      <div key={bIdx} className="flex items-center space-x-2 mb-2">
+                        <textarea
+                          rows={2}
+                          value={b}
+                          onChange={(e) => {
+                            const newBullets = [...exp.bullets];
+                            newBullets[bIdx] = e.target.value;
+                            updateExperience(idx, { ...exp, bullets: newBullets });
+                          }}
+                          className="flex-1 p-2 bg-slate-950 border border-slate-700 rounded-lg text-white text-xs leading-relaxed"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const newBullets = exp.bullets.filter((_, i) => i !== bIdx);
+                            updateExperience(idx, { ...exp, bullets: newBullets });
+                          }}
+                          className="text-slate-400 hover:text-rose-400"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateExperience(idx, { ...exp, bullets: [...exp.bullets, 'Delivered measurable impact.'] })
+                      }
+                      className="text-[11px] text-brand-400 font-medium hover:underline"
+                    >
+                      + Add Bullet Point
+                    </button>
+                  </div>
+
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={() => removeExperience(idx)}
+                      className="text-xs text-rose-400 hover:underline flex items-center space-x-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete Position</span>
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        );
+
+      case 'projects':
+        return (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] text-slate-400">
+                {resume.projects.length} project{resume.projects.length === 1 ? '' : 's'}
+              </span>
+              <button
+                type="button"
+                onClick={addProject}
+                className="px-2.5 py-1 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg flex items-center space-x-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Project</span>
+              </button>
+            </div>
+
+            {resume.projects.length === 0 ? (
+              <div className="p-4 rounded-xl bg-slate-900/50 border border-dashed border-slate-700 text-center text-xs text-slate-400">
+                No projects listed yet. Empty sections are omitted from preview.
+              </div>
+            ) : (
+              resume.projects.map((proj, idx) => (
+                <div key={proj.id} className="p-4 bg-slate-900/60 border border-slate-700/60 rounded-xl space-y-3 text-xs">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <span className="font-semibold text-slate-300">Project #{idx + 1}: {proj.title}</span>
+                    <div className="flex items-center space-x-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveProject(idx, 'up')}
+                        className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                      >
+                        <ChevronUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === resume.projects.length - 1}
+                        onClick={() => moveProject(idx, 'down')}
+                        className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                      >
+                        <ChevronDown className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-400 mb-1">Project Title</label>
+                      <input
+                        type="text"
+                        value={proj.title}
+                        onChange={(e) => updateProject(idx, { ...proj, title: e.target.value })}
+                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1">GitHub / Live URL</label>
+                      <input
+                        type="text"
+                        value={proj.githubUrl || ''}
+                        onChange={(e) => updateProject(idx, { ...proj, githubUrl: e.target.value })}
+                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">Overview & Tech Stack (comma-separated)</label>
+                    <input
+                      type="text"
+                      value={proj.description}
+                      onChange={(e) => updateProject(idx, { ...proj, description: e.target.value })}
+                      className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white mb-2"
+                    />
+                    <input
+                      type="text"
+                      value={proj.technologies.join(', ')}
+                      onChange={(e) =>
+                        updateProject(idx, {
+                          ...proj,
+                          technologies: e.target.value
+                            .split(',')
+                            .map((t) => t.trim())
+                            .filter(Boolean)
+                        })
+                      }
+                      placeholder="React, TypeScript, PostgreSQL"
+                      className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-brand-300"
+                    />
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => removeProject(idx)}
+                      className="text-xs text-rose-400 hover:underline"
+                    >
+                      Delete Project
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        );
+
+      case 'education':
+        return (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] text-slate-400">
+                {resume.education.length} degree{resume.education.length === 1 ? '' : 's'}
+              </span>
+              <button
+                type="button"
+                onClick={addEducation}
+                className="px-2.5 py-1 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg flex items-center space-x-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Degree</span>
+              </button>
+            </div>
+
+            {resume.education.length === 0 ? (
+              <div className="p-4 rounded-xl bg-slate-900/50 border border-dashed border-slate-700 text-center text-xs text-slate-400">
+                No education entries yet. Empty sections are omitted from preview.
+              </div>
+            ) : (
+              resume.education.map((edu, idx) => (
+                <div key={edu.id} className="p-4 bg-slate-900/60 border border-slate-700/60 rounded-xl space-y-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-400 mb-1">Institution</label>
+                      <input
+                        type="text"
+                        value={edu.institution}
+                        onChange={(e) => updateEducation(idx, { ...edu, institution: e.target.value })}
+                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1">Degree</label>
+                      <input
+                        type="text"
+                        value={edu.degree}
+                        onChange={(e) => updateEducation(idx, { ...edu, degree: e.target.value })}
+                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1">Field of Study</label>
+                      <input
+                        type="text"
+                        value={edu.fieldOfStudy}
+                        onChange={(e) => updateEducation(idx, { ...edu, fieldOfStudy: e.target.value })}
+                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1">GPA</label>
+                      <input
+                        type="text"
+                        value={edu.gpa || ''}
+                        onChange={(e) => updateEducation(idx, { ...edu, gpa: e.target.value })}
+                        placeholder="e.g. 3.85/4.0"
+                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => removeEducation(idx)}
+                      className="text-xs text-rose-400 hover:underline"
+                    >
+                      Delete Education
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        );
+
+      case 'certifications':
+        return (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] text-slate-400">
+                {resume.certifications.length} certification{resume.certifications.length === 1 ? '' : 's'}
+              </span>
+              <button
+                type="button"
+                onClick={addCertification}
+                className="px-2.5 py-1 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg flex items-center space-x-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Certification</span>
+              </button>
+            </div>
+
+            {resume.certifications.length === 0 ? (
+              <div className="p-4 rounded-xl bg-slate-900/50 border border-dashed border-slate-700 text-center text-xs text-slate-400">
+                No certifications added yet. Empty sections are omitted from preview.
+              </div>
+            ) : (
+              resume.certifications.map((cert, idx) => (
+                <div
+                  key={cert.id}
+                  className="p-3 bg-slate-900/60 border border-slate-700/60 rounded-xl grid grid-cols-1 sm:grid-cols-3 gap-2 items-center text-xs"
+                >
+                  <input
+                    type="text"
+                    value={cert.name}
+                    onChange={(e) => updateCertification(idx, { ...cert, name: e.target.value })}
+                    placeholder="Certification Name"
+                    className="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white font-medium"
+                  />
+                  <input
+                    type="text"
+                    value={cert.issuer}
+                    onChange={(e) => updateCertification(idx, { ...cert, issuer: e.target.value })}
+                    placeholder="Issuing Organization"
+                    className="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-slate-300"
+                  />
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="text"
+                      value={cert.date}
+                      onChange={(e) => updateCertification(idx, { ...cert, date: e.target.value })}
+                      placeholder="YYYY-MM"
+                      className="flex-1 px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-slate-300"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeCertification(idx)}
+                      className="p-1.5 text-slate-400 hover:text-rose-400"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        );
+
+      case 'custom': {
+        const customId = section.customSectionId || section.id;
+        const customSec = resume.customSections.find((cs) => cs.id === customId);
+        if (!customSec) return null;
+
+        return (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] text-slate-400">
+                Custom section entries ({customSec.items.length})
+              </span>
+              <div className="flex items-center space-x-2">
+                <button
+                  type="button"
+                  onClick={() => addCustomSectionItem(customSec.id)}
+                  className="px-2.5 py-1 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg flex items-center space-x-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Entry</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeCustomSection(customSec.id)}
+                  className="px-2.5 py-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 text-xs font-semibold rounded-lg flex items-center space-x-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Remove Section</span>
+                </button>
+              </div>
+            </div>
+
+            {customSec.items.length === 0 ? (
+              <div className="p-4 rounded-xl bg-slate-900/50 border border-dashed border-slate-700 text-center text-xs text-slate-400">
+                No entries in "{customSec.title}". Empty sections are omitted from preview.
+              </div>
+            ) : (
+              customSec.items.map((item, itemIdx) => (
+                <div
+                  key={item.id}
+                  className="p-3 bg-slate-900/60 border border-slate-700/60 rounded-xl space-y-2 text-xs"
+                >
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="text"
+                      value={item.title}
+                      onChange={(e) => {
+                        const updatedItems = [...customSec.items];
+                        updatedItems[itemIdx] = { ...item, title: e.target.value };
+                        updateCustomSection(customSec.id, { ...customSec, items: updatedItems });
+                      }}
+                      placeholder="Item Title"
+                      className="flex-1 px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white font-semibold"
+                    />
+                    <input
+                      type="text"
+                      value={item.date || ''}
+                      onChange={(e) => {
+                        const updatedItems = [...customSec.items];
+                        updatedItems[itemIdx] = { ...item, date: e.target.value };
+                        updateCustomSection(customSec.id, { ...customSec, items: updatedItems });
+                      }}
+                      placeholder="Date"
+                      className="w-28 px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-slate-300"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updatedItems = customSec.items.filter((_, idx) => idx !== itemIdx);
+                        updateCustomSection(customSec.id, { ...customSec, items: updatedItems });
+                      }}
+                      className="p-1.5 text-slate-400 hover:text-rose-400"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={item.bullets.join('\n')}
+                    onChange={(e) => {
+                      const updatedItems = [...customSec.items];
+                      updatedItems[itemIdx] = {
+                        ...item,
+                        bullets: e.target.value.split('\n').filter((line) => line.trim().length > 0)
+                      };
+                      updateCustomSection(customSec.id, { ...customSec, items: updatedItems });
+                    }}
+                    placeholder="Details or bullet points (one per line)"
+                    className="w-full p-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-300 leading-relaxed"
+                  />
+                </div>
+              ))
+            )}
+          </div>
+        );
+      }
+    }
+  };
+
+  return (
+    <div className="flex-1 overflow-y-auto space-y-6 text-slate-100 max-w-4xl mx-auto w-full pb-8">
+      {/* Header Title Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-800 pb-4 gap-2">
+        <div>
+          <h1 className="text-xl font-bold text-white flex items-center space-x-2">
+            <User className="w-5 h-5 text-brand-400" />
+            <span>Dynamic Visual Resume Editor</span>
+          </h1>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Add, rename, reorder, and toggle sections. Changes sync immediately to Live Preview and LaTeX source.
+          </p>
+        </div>
+        <div className="text-xs text-slate-400 bg-slate-900/80 border border-slate-800 px-3 py-1.5 rounded-lg">
+          Document: <strong className="text-white">{resume.title}</strong>
+        </div>
+      </div>
+
+      {/* 0. Section Structure, Ordering & Visibility Control Panel */}
+      <div
+        className="bg-slate-900 border border-brand-500/30 rounded-2xl p-5 space-y-4 shadow-lg"
+        id="section-structure-manager"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-800 pb-3 gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-white flex items-center space-x-2">
+              <Layers className="w-4 h-4 text-brand-400" />
+              <span>Section Ordering & Visibility Manager</span>
+            </h2>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Toggle sections on/off, rename section headings, reorder layout hierarchy, or add custom sections.
+              Empty sections are automatically omitted from Live Preview & LaTeX.
+            </p>
+          </div>
+        </div>
+
+        {/* Ordered Section Rows */}
+        <div className="space-y-2">
+          {sectionOrder.map((sec, idx) => {
+            const empty = isSectionEmpty(resume, sec);
+            return (
+              <div
+                key={sec.id}
+                className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-2 rounded-xl border transition-all ${
+                  sec.enabled
+                    ? 'bg-slate-950/80 border-slate-800 hover:border-slate-700'
+                    : 'bg-slate-950/30 border-slate-800/50 opacity-60'
+                }`}
+                id={`section-manager-row-${sec.id}`}
+              >
+                <div className="flex items-center space-x-2.5 flex-1 min-w-0">
+                  <GripVertical className="w-3.5 h-3.5 text-slate-600 flex-shrink-0" />
+                  <span className="text-[11px] font-mono text-slate-500 w-5">#{idx + 1}</span>
+                  {renderSectionIcon(sec)}
+                  <input
+                    type="text"
+                    value={sec.title}
+                    onChange={(e) => renameSection(sec.id, e.target.value)}
+                    aria-label={`Rename ${sec.title}`}
+                    className="bg-transparent text-xs font-semibold text-white border-b border-transparent hover:border-slate-700 focus:border-brand-500 focus:outline-none px-1 py-0.5 flex-1 min-w-[120px]"
+                    id={`section-rename-input-${sec.id}`}
+                  />
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  {/* Empty / Visibility Badge */}
+                  {!sec.enabled ? (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
+                      Hidden
+                    </span>
+                  ) : empty ? (
+                    <span
+                      className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20 flex items-center gap-1"
+                      title="Empty sections are gracefully omitted from rendered preview"
+                    >
+                      <AlertCircle className="w-3 h-3" />
+                      Empty (Omitted)
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+                      Active
+                    </span>
+                  )}
+
+                  {/* Reorder Up/Down */}
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => moveSection(sec.id, 'up')}
+                    className="p-1 text-slate-400 hover:text-white disabled:opacity-25 rounded hover:bg-slate-800"
+                    title="Move Section Up"
+                    id={`move-section-up-${sec.id}`}
+                  >
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === sectionOrder.length - 1}
+                    onClick={() => moveSection(sec.id, 'down')}
+                    className="p-1 text-slate-400 hover:text-white disabled:opacity-25 rounded hover:bg-slate-800"
+                    title="Move Section Down"
+                    id={`move-section-down-${sec.id}`}
+                  >
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </button>
+
+                  {/* Visibility Toggle */}
+                  <button
+                    type="button"
+                    onClick={() => toggleSection(sec.id)}
+                    className={`p-1.5 rounded-lg border text-xs transition-all ${
+                      sec.enabled
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20'
+                        : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+                    }`}
+                    title={sec.enabled ? 'Disable section in preview' : 'Enable section in preview'}
+                    id={`toggle-section-${sec.id}`}
+                  >
+                    {sec.enabled ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                  </button>
+
+                  {/* Delete Custom Section */}
+                  {sec.key === 'custom' && (
+                    <button
+                      type="button"
+                      onClick={() => removeCustomSection(sec.customSectionId || sec.id)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                      title="Delete Custom Section"
+                      id={`remove-custom-section-${sec.id}`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Add New Custom Section Bar */}
+        <form
+          onSubmit={handleAddCustomSectionSubmit}
+          className="pt-3 border-t border-slate-800 flex flex-col sm:flex-row gap-2 items-stretch sm:items-center"
+        >
+          <input
+            type="text"
+            value={newCustomTitle}
+            onChange={(e) => setNewCustomTitle(e.target.value)}
+            placeholder="Custom section title (e.g. Publications, Honors, Open Source)..."
+            className="flex-1 px-3 py-2 text-xs bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
+            id="add-custom-section-input"
+          />
+          <button
+            type="submit"
+            className="px-4 py-2 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-xl flex items-center justify-center space-x-1.5 flex-shrink-0"
+            id="add-custom-section-btn"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Custom Section</span>
+          </button>
+        </form>
+
+        {/* Quick Preset Chips */}
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className="text-slate-500 mr-1">Quick Add:</span>
+          {QUICK_CUSTOM_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => addCustomSection(preset)}
+              className="px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+            >
+              + {preset}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* 1. Header & Contact Section */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <h2 className="text-sm font-bold text-white flex items-center space-x-2">
+            <User className="w-4 h-4 text-brand-400" />
+            <span>Header & Contact Information</span>
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+          <div>
+            <label className="block text-slate-400 font-medium mb-1">Full Name</label>
+            <input
+              type="text"
+              value={resume.header.fullName}
+              onChange={(e) => handleHeaderChange('fullName', e.target.value)}
+              className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 font-medium mb-1">Professional Headline</label>
+            <input
+              type="text"
+              value={resume.header.headline || ''}
+              onChange={(e) => handleHeaderChange('headline', e.target.value)}
+              className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 font-medium mb-1">Email</label>
+            <input
+              type="email"
+              value={resume.header.email}
+              onChange={(e) => handleHeaderChange('email', e.target.value)}
+              className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 font-medium mb-1">Phone</label>
+            <input
+              type="text"
+              value={resume.header.phone}
+              onChange={(e) => handleHeaderChange('phone', e.target.value)}
+              className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-slate-400 font-medium mb-1">Location</label>
+            <input
+              type="text"
+              value={resume.header.location}
+              onChange={(e) => handleHeaderChange('location', e.target.value)}
+              className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
+            />
+          </div>
+        </div>
+
+        {/* Social Links Sub-Form */}
+        <div className="pt-3 border-t border-slate-800 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-300 flex items-center space-x-1.5">
+              <Globe className="w-3.5 h-3.5 text-brand-400" />
+              <span>Professional Links</span>
+            </span>
+            <button
+              type="button"
+              onClick={addLink}
+              className="text-xs text-brand-400 hover:text-brand-300 font-medium flex items-center space-x-1"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Link</span>
+            </button>
+          </div>
+
+          <div className="space-y-2">
+            {resume.header.links.map((link, idx) => (
+              <div key={link.id} className="flex items-center space-x-2 text-xs">
+                <input
+                  type="text"
+                  value={link.label}
+                  onChange={(e) => handleLinkChange(idx, 'label', e.target.value)}
+                  placeholder="Label"
+                  className="w-28 px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                />
+                <input
+                  type="text"
+                  value={link.url}
+                  onChange={(e) => handleLinkChange(idx, 'url', e.target.value)}
+                  placeholder="https://..."
+                  className="flex-1 px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleLinkChange(idx, 'enabled', !link.enabled)}
+                  className={`p-1.5 rounded-lg ${link.enabled ? 'text-emerald-400' : 'text-slate-500'}`}
+                  title={link.enabled ? 'Visible in preview' : 'Hidden'}
+                >
+                  {link.enabled ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const filtered = resume.header.links.filter((_, i) => i !== idx);
+                    handleHeaderChange('links', filtered);
+                  }}
+                  className="p-1.5 text-slate-400 hover:text-rose-400"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Dynamic Ordered Section Editor Panels */}
+      {sectionOrder.map((section, idx) => {
+        const empty = isSectionEmpty(resume, section);
+        return (
+          <div
+            key={section.id}
+            className={`bg-slate-900 border rounded-2xl p-5 space-y-4 transition-all duration-200 ${
+              section.enabled ? 'border-slate-800' : 'border-slate-800/50 opacity-75'
+            }`}
+            id={`editor-section-${section.id}`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div className="flex items-center space-x-2 flex-1 min-w-0">
+                {renderSectionIcon(section)}
+                <input
+                  type="text"
+                  value={section.title}
+                  onChange={(e) => renameSection(section.id, e.target.value)}
+                  className="bg-transparent text-sm font-bold text-white focus:outline-none border-b border-transparent focus:border-brand-500"
+                />
+                {!section.enabled && (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">
+                    Disabled in Preview
+                  </span>
+                )}
+                {section.enabled && empty && (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                    Empty — Omitted in Preview
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center space-x-1.5">
+                <button
+                  type="button"
+                  disabled={idx === 0}
+                  onClick={() => moveSection(section.id, 'up')}
+                  className="p-1 text-slate-400 hover:text-white disabled:opacity-25 rounded hover:bg-slate-800"
+                  title="Move Up"
+                >
+                  <ChevronUp className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  disabled={idx === sectionOrder.length - 1}
+                  onClick={() => moveSection(section.id, 'down')}
+                  className="p-1 text-slate-400 hover:text-white disabled:opacity-25 rounded hover:bg-slate-800"
+                  title="Move Down"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleSection(section.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center space-x-1 border transition-colors ${
+                    section.enabled
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
+                      : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {section.enabled ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                  <span>{section.enabled ? 'Visible' : 'Hidden'}</span>
+                </button>
+              </div>
+            </div>
+
+            {section.enabled ? (
+              renderSectionBody(section)
+            ) : (
+              <div className="flex items-center justify-between py-2 px-3 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-400">
+                <span>This section is toggled off and omitted from rendered output without deleting your content.</span>
+                <button
+                  type="button"
+                  onClick={() => toggleSection(section.id)}
+                  className="text-brand-400 hover:underline font-semibold ml-3 flex-shrink-0"
+                >
+                  Re-enable
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+};

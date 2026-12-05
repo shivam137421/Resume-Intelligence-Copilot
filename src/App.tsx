@@ -33,28 +33,34 @@ import {
 } from 'lucide-react';
 import { Navbar } from './components/layout/Navbar';
 import { Dashboard } from './components/dashboard/Dashboard';
-import { WorkspaceTab, ResumeData, ResumeVersion, CreateResumeOptions } from './types/resume';
+import { VisualEditor } from './components/workspace/VisualEditor';
+import { ResumePreview } from './components/workspace/ResumePreview';
+import { CreateResumeOptions, HeaderData } from './types/resume';
 import {
-  createInitialResume,
-  createInitialVersions,
-  generateLatexFromResume,
-  createNewResume as createNewResumeUtil
+  deepCloneResume,
+  generateLatexFromResume
 } from './utils/defaultResume';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ResumeProvider, useResume } from './context/ResumeContext';
 
 function WorkspaceContent() {
-  const { isSupabaseConnected } = useAuth();
-  // Navigation & Workspace State
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('dashboard');
-  const [resume, setResume] = useState<ResumeData>(() => createInitialResume());
-  const [versions, setVersions] = useState<ResumeVersion[]>(() =>
-    createInitialVersions(createInitialResume())
-  );
-  const [isSaving, setIsSaving] = useState<boolean>(false);
+  useAuth();
+  const {
+    activeTab,
+    setActiveTab,
+    resume,
+    setResume,
+    updateResumeField,
+    updateHeaderField,
+    versions,
+    createVersion,
+    restoreVersion,
+    createNewResume,
+    isSaving
+  } = useResume();
+
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [copiedLatex, setCopiedLatex] = useState<boolean>(false);
-  const [previewZoom, setPreviewZoom] = useState<number>(100);
 
   // AI Diff state for Checkpoint 05 interaction demonstration
   const [pendingDiffs, setPendingDiffs] = useState([
@@ -92,8 +98,6 @@ function WorkspaceContent() {
     }
   ]);
 
-  const saveTimerRef = useRef<NodeJS.Timeout | null>(null);
-
   const showToast = (message: string) => {
     setToastMessage(message);
     setTimeout(() => {
@@ -103,51 +107,15 @@ function WorkspaceContent() {
 
   // Helper to trigger autosave feedback
   const triggerAutosaveFeedback = () => {
-    setIsSaving(true);
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(() => {
-      setIsSaving(false);
-      setResume((prev) => ({
-        ...prev,
-        updatedAt: new Date().toISOString()
-      }));
-    }, 500);
-  };
-
-  // Update top-level resume field
-  const updateResumeField = (field: keyof ResumeData, value: any) => {
-    setResume((prev) => ({
-      ...prev,
-      [field]: value,
+    setResume({
+      ...deepCloneResume(resume),
       updatedAt: new Date().toISOString()
-    }));
-    triggerAutosaveFeedback();
-  };
-
-  // Update nested header field
-  const updateHeaderField = (field: string, value: any) => {
-    setResume((prev) => ({
-      ...prev,
-      header: {
-        ...prev.header,
-        [field]: value
-      },
-      updatedAt: new Date().toISOString()
-    }));
-    triggerAutosaveFeedback();
+    });
   };
 
   // Create and snapshot a new resume version
   const handleCreateVersion = (versionName: string) => {
-    const newVersion: ResumeVersion = {
-      id: `ver-${Date.now()}`,
-      resumeId: resume.id,
-      versionName: versionName.trim(),
-      resumeData: JSON.parse(JSON.stringify(resume)),
-      score: 92,
-      createdAt: new Date().toISOString()
-    };
-    setVersions((prev) => [newVersion, ...prev]);
+    createVersion(versionName);
     showToast(`Created version: "${versionName}"`);
   };
 
@@ -155,16 +123,14 @@ function WorkspaceContent() {
   const handleRestoreVersion = (versionId: string) => {
     const target = versions.find((v) => v.id === versionId);
     if (target) {
-      setResume(JSON.parse(JSON.stringify(target.resumeData)));
-      triggerAutosaveFeedback();
+      restoreVersion(versionId);
       showToast(`Switched active resume to: "${target.versionName}"`);
     }
   };
 
   // Create new resume from scratch or professional template
   const handleCreateResume = (options: CreateResumeOptions) => {
-    const newResume = createNewResumeUtil(options);
-    setResume(newResume);
+    const newResume = createNewResume(options);
     setActiveTab('editor');
     showToast(`Created new resume: "${newResume.title}"`);
   };
@@ -186,24 +152,18 @@ function WorkspaceContent() {
     if (diffId === 'diff-1') {
       updateResumeField('summary', target.suggestion);
     } else if (diffId === 'diff-2') {
-      setResume((prev) => {
-        const skills = [...prev.skills];
-        const cloudCat = skills.find((s) => s.category.includes('Databases'));
-        if (cloudCat && !cloudCat.skills.includes('Kubernetes')) {
-          cloudCat.skills.push('Kubernetes', 'Next.js 15');
-        }
-        return { ...prev, skills };
-      });
-      triggerAutosaveFeedback();
+      const cloned = deepCloneResume(resume);
+      const cloudCat = cloned.skills.find((s) => s.category.includes('Databases'));
+      if (cloudCat && !cloudCat.skills.includes('Kubernetes')) {
+        cloudCat.skills.push('Kubernetes', 'Next.js 15');
+      }
+      setResume(cloned);
     } else if (diffId === 'diff-3') {
-      setResume((prev) => {
-        const exp = [...prev.experience];
-        if (exp[0] && exp[0].bullets[2]) {
-          exp[0].bullets[2] = target.suggestion;
-        }
-        return { ...prev, experience: exp };
-      });
-      triggerAutosaveFeedback();
+      const cloned = deepCloneResume(resume);
+      if (cloned.experience[0] && cloned.experience[0].bullets[2]) {
+        cloned.experience[0].bullets[2] = target.suggestion;
+      }
+      setResume(cloned);
     }
 
     setPendingDiffs((prev) =>
@@ -239,15 +199,10 @@ function WorkspaceContent() {
         healthBadge={2}
         onSimulateAutosave={triggerAutosaveFeedback}
         onUpdateHeader={(fields) => {
-          setResume((prev) => ({
-            ...prev,
-            header: {
-              ...prev.header,
-              ...fields
-            },
-            updatedAt: new Date().toISOString()
-          }));
-          triggerAutosaveFeedback();
+          const cloned = deepCloneResume(resume);
+          cloned.header = { ...cloned.header, ...fields };
+          cloned.updatedAt = new Date().toISOString();
+          setResume(cloned);
         }}
       />
 
@@ -268,7 +223,7 @@ function WorkspaceContent() {
             onCreateVersion={handleCreateVersion}
             onCreateResume={handleCreateResume}
             unappliedDiffsCount={unappliedDiffsCount}
-            onUpdateHeaderField={updateHeaderField}
+            onUpdateHeaderField={(field, value) => updateHeaderField(field as keyof HeaderData, value)}
             onUpdateResumeField={updateResumeField}
             onSimulateAutosave={triggerAutosaveFeedback}
           />
@@ -278,195 +233,7 @@ function WorkspaceContent() {
         {/* TAB 2: VISUAL EDITOR VIEW                                 */}
         {/* ========================================================= */}
         {activeTab === 'editor' && (
-          <div className="space-y-6 animate-in fade-in duration-150">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-              <div>
-                <h1 className="text-xl font-bold text-white flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-brand-400" />
-                  Visual Resume Editor
-                </h1>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Form modifications update the central resume state in real-time.
-                </p>
-              </div>
-              <div className="flex items-center space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('preview')}
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg border border-slate-700 transition-all flex items-center gap-1.5"
-                >
-                  <Eye className="w-3.5 h-3.5 text-brand-400" />
-                  View Preview
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('latex')}
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg border border-slate-700 transition-all flex items-center gap-1.5"
-                >
-                  <Code2 className="w-3.5 h-3.5 text-indigo-400" />
-                  View LaTeX
-                </button>
-              </div>
-            </div>
-
-            {/* Section 1: Contact & Header Information */}
-            <div className="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-4">
-              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-brand-500"></span>
-                Contact & Header Information
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                    Candidate Full Name:
-                  </label>
-                  <input
-                    type="text"
-                    value={resume.header.fullName}
-                    onChange={(e) => updateHeaderField('fullName', e.target.value)}
-                    className="w-full px-3 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500 font-medium"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                    Professional Headline:
-                  </label>
-                  <input
-                    type="text"
-                    value={resume.header.headline || ''}
-                    onChange={(e) => updateHeaderField('headline', e.target.value)}
-                    className="w-full px-3 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1">Email:</label>
-                  <input
-                    type="email"
-                    value={resume.header.email}
-                    onChange={(e) => updateHeaderField('email', e.target.value)}
-                    className="w-full px-3 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1">Phone:</label>
-                  <input
-                    type="text"
-                    value={resume.header.phone}
-                    onChange={(e) => updateHeaderField('phone', e.target.value)}
-                    className="w-full px-3 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                    Location:
-                  </label>
-                  <input
-                    type="text"
-                    value={resume.header.location}
-                    onChange={(e) => updateHeaderField('location', e.target.value)}
-                    className="w-full px-3 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                    Portfolio / Website:
-                  </label>
-                  <input
-                    type="text"
-                    value={resume.header.links[3]?.url || 'https://alexvance.dev'}
-                    onChange={(e) => {
-                      const newLinks = [...resume.header.links];
-                      if (newLinks[3]) newLinks[3].url = e.target.value;
-                      updateHeaderField('links', newLinks);
-                    }}
-                    className="w-full px-3 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Section 2: Professional Summary */}
-            <div className="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-brand-500"></span>
-                  Professional Executive Summary
-                </h2>
-                <span className="text-[11px] text-slate-400">
-                  {resume.summary.split(/\s+/).filter(Boolean).length} words
-                </span>
-              </div>
-              <textarea
-                rows={3}
-                value={resume.summary}
-                onChange={(e) => updateResumeField('summary', e.target.value)}
-                className="w-full p-3 text-xs bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500 leading-relaxed custom-scrollbar"
-              />
-            </div>
-
-            {/* Section 3: Technical Skills */}
-            <div className="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
-              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-brand-500"></span>
-                Categorized Technical Skills
-              </h2>
-              <div className="space-y-3">
-                {resume.skills.map((skillGroup, idx) => (
-                  <div
-                    key={skillGroup.id}
-                    className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg"
-                  >
-                    <div className="text-xs font-semibold text-brand-300 mb-1.5">
-                      {skillGroup.category}:
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {skillGroup.skills.map((s, sIdx) => (
-                        <span
-                          key={sIdx}
-                          className="px-2 py-0.5 text-[11px] bg-slate-800 text-slate-200 rounded border border-slate-700"
-                        >
-                          {s}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Section 4: Work Experience */}
-            <div className="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-4">
-              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-brand-500"></span>
-                Work Experience Timeline
-              </h2>
-              <div className="space-y-4">
-                {resume.experience.map((exp) => (
-                  <div
-                    key={exp.id}
-                    className="p-4 bg-slate-950/70 border border-slate-800 rounded-lg space-y-2"
-                  >
-                    <div className="flex items-center justify-between text-xs">
-                      <div>
-                        <strong className="text-white text-sm">{exp.position}</strong>
-                        <span className="text-brand-400 font-medium ml-2">@ {exp.company}</span>
-                      </div>
-                      <span className="text-slate-400 font-mono text-[11px]">
-                        {exp.startDate} – {exp.endDate}
-                      </span>
-                    </div>
-                    <ul className="list-disc list-inside space-y-1 text-xs text-slate-300">
-                      {exp.bullets.map((b, bIdx) => (
-                        <li key={bIdx} className="leading-relaxed">
-                          {b}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+          <VisualEditor />
         )}
 
         {/* ========================================================= */}
@@ -524,138 +291,7 @@ function WorkspaceContent() {
         {/* TAB 4: LIVE PREVIEW VIEW                                  */}
         {/* ========================================================= */}
         {activeTab === 'preview' && (
-          <div className="space-y-4 animate-in fade-in duration-150">
-            {/* Toolbar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-800 gap-3">
-              <div>
-                <h1 className="text-xl font-bold text-white flex items-center gap-2">
-                  <Eye className="w-5 h-5 text-emerald-400" />
-                  Live Document Paper Preview
-                </h1>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  High-fidelity true-to-scale US Letter canvas simulating exact print typography.
-                </p>
-              </div>
-              <div className="flex items-center space-x-2">
-                <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 space-x-2 text-xs">
-                  <button
-                    onClick={() => setPreviewZoom(Math.max(75, previewZoom - 10))}
-                    className="text-slate-400 hover:text-white"
-                  >
-                    -
-                  </button>
-                  <span className="font-mono text-slate-300">{previewZoom}%</span>
-                  <button
-                    onClick={() => setPreviewZoom(Math.min(130, previewZoom + 10))}
-                    className="text-slate-400 hover:text-white"
-                  >
-                    +
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="flex items-center space-x-1.5 px-3 py-1.5 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg shadow-sm transition-all"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Print / Save PDF</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Paper Canvas Simulation */}
-            <div className="flex justify-center p-4 sm:p-8 bg-slate-900/60 rounded-2xl border border-slate-800/80 overflow-x-auto custom-scrollbar">
-              <div
-                style={{ transform: `scale(${previewZoom / 100})`, transformOrigin: 'top center' }}
-                className="w-full max-w-[800px] bg-white text-slate-900 shadow-2xl rounded-sm p-8 sm:p-12 font-serif text-[13px] leading-normal transition-transform duration-200 select-text"
-              >
-                {/* Header */}
-                <div className="text-center pb-4 border-b border-slate-300 mb-4">
-                  <h1 className="text-2xl font-bold text-slate-900 uppercase tracking-wide">
-                    {resume.header.fullName}
-                  </h1>
-                  <p className="text-xs font-sans text-slate-600 mt-1">
-                    {resume.header.phone} &bull; {resume.header.email} &bull; {resume.header.location}
-                  </p>
-                  {resume.header.headline && (
-                    <p className="text-xs font-sans font-medium text-brand-700 mt-1">
-                      {resume.header.headline}
-                    </p>
-                  )}
-                </div>
-
-                {/* Summary */}
-                <div className="mb-4">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 pb-1 border-b border-slate-300 mb-2">
-                    Professional Summary
-                  </h2>
-                  <p className="text-xs text-slate-700 leading-relaxed text-justify">
-                    {resume.summary}
-                  </p>
-                </div>
-
-                {/* Experience */}
-                <div className="mb-4">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 pb-1 border-b border-slate-300 mb-2">
-                    Work Experience
-                  </h2>
-                  <div className="space-y-3">
-                    {resume.experience.map((exp) => (
-                      <div key={exp.id}>
-                        <div className="flex justify-between items-baseline font-bold text-xs text-slate-900">
-                          <span>
-                            {exp.company} &mdash;{' '}
-                            <span className="font-normal italic">{exp.position}</span>
-                          </span>
-                          <span className="text-[11px] font-sans text-slate-600">
-                            {exp.startDate} &ndash; {exp.endDate}
-                          </span>
-                        </div>
-                        <ul className="list-disc list-outside ml-4 mt-1 space-y-0.5 text-xs text-slate-700">
-                          {exp.bullets.map((b, bIdx) => (
-                            <li key={bIdx}>{b}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Technical Skills */}
-                <div className="mb-4">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 pb-1 border-b border-slate-300 mb-2">
-                    Technical Skills
-                  </h2>
-                  <div className="space-y-1 text-xs text-slate-700">
-                    {resume.skills.map((s) => (
-                      <div key={s.id}>
-                        <strong className="text-slate-900">{s.category}:</strong>{' '}
-                        {s.skills.join(', ')}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Education */}
-                <div>
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 pb-1 border-b border-slate-300 mb-2">
-                    Education
-                  </h2>
-                  {resume.education.map((edu) => (
-                    <div key={edu.id} className="flex justify-between items-baseline text-xs">
-                      <div>
-                        <strong className="text-slate-900">{edu.institution}</strong> &mdash;{' '}
-                        <span className="italic">{edu.degree}</span>
-                      </div>
-                      <span className="text-[11px] font-sans text-slate-600">
-                        {edu.startDate} &ndash; {edu.endDate}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
+          <ResumePreview onSwitchToEditor={() => setActiveTab('editor')} />
         )}
 
         {/* ========================================================= */}
