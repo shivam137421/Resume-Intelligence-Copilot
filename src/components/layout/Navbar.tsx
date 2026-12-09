@@ -23,7 +23,7 @@ import {
   ChevronDown,
   LogOut
 } from 'lucide-react';
-import { WorkspaceTab, ResumeData, ResumeVersion, HeaderData } from '../../types/resume';
+import { WorkspaceTab, ResumeData, ResumeVersion, HeaderData, SyncStatus } from '../../types/resume';
 import { useAuth } from '../../context/AuthContext';
 import { AuthModal } from '../auth/AuthModal';
 import { ProfileSettingsModal } from '../profile/ProfileSettingsModal';
@@ -36,6 +36,8 @@ export interface NavbarProps {
   onCreateVersion: (versionName: string) => void;
   onRestoreVersion: (versionId: string) => void;
   isSaving: boolean;
+  syncStatus?: SyncStatus;
+  lastSavedAt?: string | null;
   scoreBadge?: string;
   diffBadge?: number;
   healthBadge?: number;
@@ -51,6 +53,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onCreateVersion,
   onRestoreVersion,
   isSaving,
+  syncStatus = 'saved',
+  lastSavedAt,
   scoreBadge = '87%',
   diffBadge = 3,
   healthBadge = 2,
@@ -248,19 +252,38 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             {/* Autosave Status Indicator */}
             <div
-              className="hidden lg:flex items-center space-x-2 text-xs px-2.5 py-1 rounded-md bg-slate-800/50 border border-slate-800 cursor-pointer hover:bg-slate-800 transition-colors"
+              className={`hidden lg:flex items-center space-x-2 text-xs px-2.5 py-1 rounded-md border cursor-pointer transition-all ${
+                isSaving || syncStatus === 'saving'
+                  ? 'bg-amber-500/10 border-amber-500/30 hover:bg-amber-500/20'
+                  : syncStatus === 'error'
+                  ? 'bg-rose-500/10 border-rose-500/30 hover:bg-rose-500/20'
+                  : 'bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/20'
+              }`}
               onClick={onSimulateAutosave}
-              title="Click to trigger autosave simulation"
+              title={
+                lastSavedAt
+                  ? `Last saved at ${new Date(lastSavedAt).toLocaleTimeString()} (${isSupabaseConnected ? 'Cloud Synced' : 'Local Cache'}) — Click to force sync`
+                  : 'Click to force save & sync'
+              }
+              id="navbar-autosave-badge"
             >
-              {isSaving ? (
+              {isSaving || syncStatus === 'saving' ? (
                 <>
                   <Save className="w-3.5 h-3.5 animate-spin text-amber-400" />
-                  <span className="text-amber-300 font-medium">Saving changes...</span>
+                  <span className="text-amber-300 font-medium">Saving...</span>
+                </>
+              ) : syncStatus === 'error' ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5 text-rose-400" />
+                  <span className="text-rose-300 font-medium">Cached Locally</span>
                 </>
               ) : (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="text-slate-300 font-medium">All edits saved</span>
+                  <span className="text-emerald-300 font-semibold">Saved</span>
+                  <span className="text-[10px] text-emerald-400/80 hidden xl:inline">
+                    {isSupabaseConnected ? '• Cloud' : '• Local'}
+                  </span>
                 </>
               )}
             </div>

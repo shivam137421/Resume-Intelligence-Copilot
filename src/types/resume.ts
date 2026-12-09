@@ -346,3 +346,13 @@ export interface TemplateMetadata {
   styling: ResumeStyling;
 }
 
+export type SyncStatus = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
+
+export interface CloudSyncResult {
+  success: boolean;
+  source: 'supabase' | 'local';
+  syncedAt: string;
+  error?: string;
+}
+
+

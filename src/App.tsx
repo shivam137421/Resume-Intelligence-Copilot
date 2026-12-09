@@ -56,7 +56,10 @@ function WorkspaceContent() {
     createVersion,
     restoreVersion,
     createNewResume,
-    isSaving
+    isSaving,
+    syncStatus,
+    lastSavedAt,
+    forceSave
   } = useResume();
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -194,10 +197,15 @@ function WorkspaceContent() {
         onCreateVersion={handleCreateVersion}
         onRestoreVersion={handleRestoreVersion}
         isSaving={isSaving}
+        syncStatus={syncStatus}
+        lastSavedAt={lastSavedAt}
         scoreBadge="87%"
         diffBadge={unappliedDiffsCount || undefined}
         healthBadge={2}
-        onSimulateAutosave={triggerAutosaveFeedback}
+        onSimulateAutosave={() => {
+          void forceSave();
+          showToast('Resume saved & synchronized');
+        }}
         onUpdateHeader={(fields) => {
           const cloned = deepCloneResume(resume);
           cloned.header = { ...cloned.header, ...fields };
@@ -667,19 +675,23 @@ function WorkspaceContent() {
         </div>
 
         <div className="flex items-center space-x-4">
-          <span className="text-[11px] text-slate-400 font-mono">
-            {isSaving ? (
+          <span className="text-[11px] text-slate-400 font-mono" id="footer-autosave-status">
+            {isSaving || syncStatus === 'saving' ? (
               <span className="text-amber-400 flex items-center gap-1">
                 <RefreshCw className="w-3 h-3 animate-spin" /> Saving...
               </span>
+            ) : syncStatus === 'error' ? (
+              <span className="text-rose-400 flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3" /> Cached Locally (Retry Sync)
+              </span>
             ) : (
               <span className="text-emerald-400 flex items-center gap-1">
-                <CheckCircle2 className="w-3 h-3" /> State Persisted
+                <CheckCircle2 className="w-3 h-3" /> Saved
               </span>
             )}
           </span>
           <span className="text-slate-600">&bull;</span>
-          <span className="text-[11px] text-brand-400 font-medium">Checkpoint 08 Verified</span>
+          <span className="text-[11px] text-brand-400 font-medium">Checkpoint 15 Synced</span>
         </div>
       </footer>
 

@@ -13,7 +13,8 @@ import {
   ResumeTemplateId,
   CreateResumeOptions,
   TemplateMetadata,
-  ResumeSectionConfig
+  ResumeSectionConfig,
+  SyncStatus
 } from '../types/resume';
 import {
   createInitialResume,
@@ -32,7 +33,16 @@ import {
   removeCustomResumeSection
 } from '../utils/defaultResume';
 import { apiClient } from '../services/apiClient';
-import { supabase, isSupabaseConfigured } from '../services/supabaseClient';
+import {
+  supabase,
+  isSupabaseConfigured,
+  upsertResumeToCloud,
+  fetchLatestResumeFromCloud,
+  upsertVersionToCloud,
+  syncContentLibraryItemToCloud
+} from '../services/supabaseClient';
+
+export const AUTOSAVE_DEBOUNCE_MS = 400;
 
 export interface ResumeContextType {
   activeTab: WorkspaceTab;
@@ -63,6 +73,11 @@ export interface ResumeContextType {
   setLatexCode: (code: string) => void;
   syncLatexFromResume: () => Promise<void>;
   isSaving: boolean;
+  syncStatus: SyncStatus;
+  lastSavedAt: string | null;
+  syncError: string | null;
+  forceSave: () => Promise<void>;
+  pullFromCloud: () => Promise<boolean>;
   contentLibrary: ContentLibraryItem[];
   addToLibrary: (item: Omit<ContentLibraryItem, 'id' | 'userId' | 'createdAt'>) => void;
   removeFromLibrary: (id: string) => void;
@@ -158,6 +173,13 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [diffPatches, setDiffPatches] = useState<AIDiffPatch[]>([]);
   const [latexCode, setLatexCode] = useState<string>(() => generateLatexFromResume(resume));
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
+    safeLocalStorage.getItem('ai_resume_active') ? 'saved' : 'idle'
+  );
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(() =>
+    safeLocalStorage.getItem('ai_resume_last_saved_at')
+  );
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   const [contentLibrary, setContentLibrary] = useState<ContentLibraryItem[]>(() => {
     const local = safeLocalStorage.getItem('ai_resume_content_library');
@@ -184,51 +206,152 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   });
 
   const saveTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const pendingResumeRef = useRef<ResumeData | null>(null);
+  const latestResumeRef = useRef<ResumeData>(resume);
 
-  // Central resume updater with deep cloning and history snapshotting
-  const setResume = useCallback((newResume: ResumeData) => {
+  useEffect(() => {
+    latestResumeRef.current = resume;
+  }, [resume]);
+
+  // Execute actual persistence write (local cache confirmation + Supabase PostgreSQL upsert)
+  const flushPersistence = useCallback(async (targetResume: ResumeData) => {
+    const cloned = deepCloneResume(targetResume);
+    safeLocalStorage.setItem('ai_resume_active', JSON.stringify(cloned));
+
+    const result = await upsertResumeToCloud(cloned, generateLatexFromResume(cloned));
+    const savedTimestamp = result.syncedAt || new Date().toISOString();
+    safeLocalStorage.setItem('ai_resume_last_saved_at', savedTimestamp);
+    setLastSavedAt(savedTimestamp);
+
+    if (result.success) {
+      setSyncError(null);
+      setSyncStatus('saved');
+    } else {
+      setSyncError(result.error || 'Cloud sync failed; saved locally');
+      setSyncStatus('error');
+    }
+
+    setIsSaving(false);
+    pendingResumeRef.current = null;
+  }, []);
+
+  // Immediate flush helper for manual trigger or tab close
+  const forceSave = useCallback(async () => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const target = pendingResumeRef.current || latestResumeRef.current;
     setIsSaving(true);
+    setSyncStatus('saving');
+    await flushPersistence(target);
+  }, [flushPersistence]);
+
+  // Central resume updater: optimistic UI + instant local fallback cache + 400ms debounced cloud sync
+  const setResume = useCallback((newResume: ResumeData) => {
     const clonedResume = deepCloneResume(newResume);
 
+    setIsSaving(true);
+    setSyncStatus('saving');
+    setSyncError(null);
+
+    // Optimistic state + undo/redo history snapshot
     setResumeState(clonedResume);
+    latestResumeRef.current = clonedResume;
+    pendingResumeRef.current = clonedResume;
+
     setHistory(h => {
       const sliced = h.slice(0, historyPointer + 1);
       return [...sliced, clonedResume];
     });
     setHistoryPointer(p => p + 1);
 
+    // Immediate local cache write to guarantee zero data loss on refresh/close
     safeLocalStorage.setItem('ai_resume_active', JSON.stringify(clonedResume));
 
-    // Async sync to Supabase if authenticated
-    const client = supabase;
-    if (isSupabaseConfigured && client) {
-      client.auth.getSession().then(({ data: { session } }) => {
-        if (session?.user) {
-          client.from('resumes').upsert({
-            id: clonedResume.id,
-            user_id: session.user.id,
-            title: clonedResume.title,
-            template_id: clonedResume.templateId,
-            header: clonedResume.header,
-            summary: clonedResume.summary,
-            skills: clonedResume.skills,
-            experience: clonedResume.experience,
-            education: clonedResume.education,
-            projects: clonedResume.projects,
-            certifications: clonedResume.certifications,
-            custom_sections: clonedResume.customSections,
-            styling: clonedResume.styling,
-            updated_at: new Date().toISOString()
-          }).then(({ error }) => {
-            if (error) console.warn('Supabase resume sync note:', error.message);
-          });
-        }
-      });
+    // Debounce cloud network write within 400ms
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      const toPersist = pendingResumeRef.current || clonedResume;
+      void flushPersistence(toPersist);
+    }, AUTOSAVE_DEBOUNCE_MS);
+  }, [historyPointer, flushPersistence]);
+
+  // Bi-directional cloud pull: hydrates newer cloud resume from Supabase on auth or mount
+  const pullFromCloud = useCallback(async (): Promise<boolean> => {
+    if (!isSupabaseConfigured || !supabase) {
+      return false;
+    }
+    const cloudResume = await fetchLatestResumeFromCloud();
+    if (!cloudResume) {
+      return false;
     }
 
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(() => setIsSaving(false), 400);
-  }, [historyPointer]);
+    const cloudUpdated = new Date(cloudResume.updatedAt).getTime();
+    const localUpdated = new Date(latestResumeRef.current.updatedAt).getTime();
+    const hasLocalCustomizations = Boolean(safeLocalStorage.getItem('ai_resume_active'));
+
+    // Only hydrate automatically if local cache isn't customized or cloud copy is newer
+    if (!hasLocalCustomizations || cloudUpdated > localUpdated) {
+      const hydrated = deepCloneResume(cloudResume);
+      setResumeState(hydrated);
+      latestResumeRef.current = hydrated;
+      safeLocalStorage.setItem('ai_resume_active', JSON.stringify(hydrated));
+      setLastSavedAt(hydrated.updatedAt);
+      setSyncStatus('saved');
+      return true;
+    }
+    return false;
+  }, []);
+
+  // Guard against browser refresh or tab closing during active debounce window
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const flushSyncLocal = () => {
+      const pending = pendingResumeRef.current;
+      if (pending) {
+        safeLocalStorage.setItem('ai_resume_active', JSON.stringify(pending));
+        safeLocalStorage.setItem('ai_resume_last_saved_at', new Date().toISOString());
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden' && pendingResumeRef.current) {
+        void forceSave();
+      }
+    };
+
+    window.addEventListener('beforeunload', flushSyncLocal);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('beforeunload', flushSyncLocal);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, [forceSave]);
+
+  // Hydrate from Supabase when session is established
+  useEffect(() => {
+    const client = supabase;
+    if (!isSupabaseConfigured || !client) return;
+
+    void pullFromCloud();
+
+    const {
+      data: { subscription }
+    } = client.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN') {
+        void pullFromCloud();
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [pullFromCloud]);
 
   // Strictly typed top-level field update
   const updateResumeField = useCallback(<K extends keyof ResumeData>(field: K, value: ResumeData[K]) => {
@@ -326,24 +449,7 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setVersions(updatedVers);
     safeLocalStorage.setItem('ai_resume_versions', JSON.stringify(updatedVers));
 
-    const client = supabase;
-    if (isSupabaseConfigured && client) {
-      client.auth.getSession().then(({ data: { session } }) => {
-        if (session?.user) {
-          client.from('resume_versions').insert({
-            resume_id: resume.id,
-            user_id: session.user.id,
-            version_name: newVer.versionName,
-            target_role: targetRole,
-            target_company: targetCompany,
-            score: newVer.score,
-            resume_data: newVer.resumeData
-          }).then(({ error }) => {
-            if (error) console.warn('Supabase version sync note:', error.message);
-          });
-        }
-      });
-    }
+    void upsertVersionToCloud(newVer);
   }, [resume, scoreReport, versions]);
 
   const restoreVersion = useCallback((versionId: string) => {
@@ -388,22 +494,7 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setContentLibrary(updated);
     safeLocalStorage.setItem('ai_resume_content_library', JSON.stringify(updated));
 
-    const client = supabase;
-    if (isSupabaseConfigured && client) {
-      client.auth.getSession().then(({ data: { session } }) => {
-        if (session?.user) {
-          client.from('content_library').insert({
-            user_id: session.user.id,
-            category: item.category,
-            title: item.title,
-            data: item.data,
-            tags: item.tags
-          }).then(({ error }) => {
-            if (error) console.warn('Supabase content library sync note:', error.message);
-          });
-        }
-      });
-    }
+    void syncContentLibraryItemToCloud(newItem);
   }, [contentLibrary]);
 
   const removeFromLibrary = useCallback((id: string) => {
@@ -534,6 +625,11 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setLatexCode,
         syncLatexFromResume,
         isSaving,
+        syncStatus,
+        lastSavedAt,
+        syncError,
+        forceSave,
+        pullFromCloud,
         contentLibrary,
         addToLibrary,
         removeFromLibrary,
