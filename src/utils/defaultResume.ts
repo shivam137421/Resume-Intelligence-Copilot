@@ -985,6 +985,54 @@ export const removeCustomResumeSection = (resume: ResumeData, customSectionId: s
   };
 };
 
+export const MAX_HISTORY_SIZE = 20;
+
+export interface HistoryStackState {
+  snapshots: ResumeData[];
+  pointer: number;
+}
+
+/**
+ * Pure command-pattern helper: appends a new immutable snapshot, truncating
+ * any discarded redo branch and capping tracked changes at MAX_HISTORY_SIZE (20).
+ */
+export const pushHistorySnapshot = (
+  state: HistoryStackState,
+  nextResume: ResumeData,
+  maxChanges: number = MAX_HISTORY_SIZE
+): HistoryStackState => {
+  const clonedNext = deepCloneResume(nextResume);
+  const sliced = state.snapshots.slice(0, state.pointer + 1);
+  let nextSnapshots = [...sliced, clonedNext];
+
+  // Keep baseline + up to maxChanges (20) granular state transitions
+  const maxSnapshots = maxChanges + 1;
+  if (nextSnapshots.length > maxSnapshots) {
+    nextSnapshots = nextSnapshots.slice(nextSnapshots.length - maxSnapshots);
+  }
+
+  return {
+    snapshots: nextSnapshots,
+    pointer: nextSnapshots.length - 1
+  };
+};
+
+export const stepHistoryBack = (state: HistoryStackState): HistoryStackState => {
+  if (state.pointer <= 0) return state;
+  return {
+    ...state,
+    pointer: state.pointer - 1
+  };
+};
+
+export const stepHistoryForward = (state: HistoryStackState): HistoryStackState => {
+  if (state.pointer >= state.snapshots.length - 1) return state;
+  return {
+    ...state,
+    pointer: state.pointer + 1
+  };
+};
+
 /**
  * Master factory function supporting start from scratch or from pre-populated professional templates
  */

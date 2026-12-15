@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   User,
   Briefcase,
@@ -10,6 +10,7 @@ import {
   Trash2,
   ChevronDown,
   ChevronUp,
+  ChevronRight,
   Wand2,
   Globe,
   Bookmark,
@@ -17,7 +18,12 @@ import {
   EyeOff,
   Layers,
   AlertCircle,
-  GripVertical
+  GripVertical,
+  Undo2,
+  Redo2,
+  History,
+  ChevronsDownUp,
+  ChevronsUpDown
 } from 'lucide-react';
 import { useResume } from '../../context/ResumeContext';
 import {
@@ -46,11 +52,85 @@ export const VisualEditor: React.FC = () => {
     moveSection,
     addCustomSection,
     removeCustomSection,
-    addToLibrary
+    addToLibrary,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+    historyIndex,
+    historyCount,
+    maxHistorySize
   } = useResume();
 
   const [newCustomTitle, setNewCustomTitle] = useState('');
   const [librarySavedId, setLibrarySavedId] = useState<string | null>(null);
+
+  // Accordion open/collapsed state across all editor panels
+  const [expandedPanels, setExpandedPanels] = useState<Record<string, boolean>>({
+    structure: true,
+    header: true,
+    summary: true,
+    skills: true,
+    experience: true,
+    projects: true,
+    education: true,
+    certifications: true
+  });
+
+  const isAccordionOpen = (panelId: string): boolean => expandedPanels[panelId] !== false;
+
+  const toggleAccordion = (panelId: string) => {
+    setExpandedPanels((prev) => ({
+      ...prev,
+      [panelId]: !(prev[panelId] !== false)
+    }));
+  };
+
+  const setAllAccordions = (open: boolean) => {
+    const nextState: Record<string, boolean> = {
+      structure: open,
+      header: open
+    };
+    sectionOrder.forEach((sec) => {
+      nextState[sec.id] = open;
+    });
+    setExpandedPanels(nextState);
+  };
+
+  const jumpToPanel = (panelId: string) => {
+    setExpandedPanels((prev) => ({ ...prev, [panelId]: true }));
+    if (typeof document !== 'undefined') {
+      const targetId =
+        panelId === 'structure'
+          ? 'section-structure-manager'
+          : panelId === 'header'
+          ? 'editor-section-header'
+          : `editor-section-${panelId}`;
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  // Keyboard shortcuts: Ctrl/Cmd+Z for Undo, Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z for Redo
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        if (canUndo) {
+          e.preventDefault();
+          undo();
+        }
+      } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        if (canRedo) {
+          e.preventDefault();
+          redo();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [undo, redo, canUndo, canRedo]);
 
   // Header & Link Helpers
   const handleHeaderChange = <K extends keyof HeaderData>(field: K, value: HeaderData[K]) => {
@@ -892,41 +972,201 @@ export const VisualEditor: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto space-y-6 text-slate-100 max-w-4xl mx-auto w-full pb-8">
-      {/* Header Title Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-800 pb-4 gap-2">
+    <div className="flex-1 overflow-y-auto space-y-6 text-slate-100 max-w-6xl mx-auto w-full pb-10">
+      {/* Header Title Bar + Global Undo/Redo Toolbar */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-800 pb-4 gap-3">
         <div>
           <h1 className="text-xl font-bold text-white flex items-center space-x-2">
             <User className="w-5 h-5 text-brand-400" />
             <span>Dynamic Visual Resume Editor</span>
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            Add, rename, reorder, and toggle sections. Changes sync immediately to Live Preview and LaTeX source.
+            Multi-panel structured editor with 20-step undo/redo history, collapsible accordions, and live preview sync.
           </p>
         </div>
-        <div className="text-xs text-slate-400 bg-slate-900/80 border border-slate-800 px-3 py-1.5 rounded-lg">
-          Document: <strong className="text-white">{resume.title}</strong>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Undo / Redo Command Controls */}
+          <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl p-1 gap-1">
+            <button
+              type="button"
+              onClick={undo}
+              disabled={!canUndo}
+              className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              title="Undo last change (Ctrl+Z)"
+              id="editor-undo-btn"
+            >
+              <Undo2 className="w-3.5 h-3.5 text-brand-400" />
+              <span>Undo</span>
+            </button>
+            <button
+              type="button"
+              onClick={redo}
+              disabled={!canRedo}
+              className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              title="Redo change (Ctrl+Y)"
+              id="editor-redo-btn"
+            >
+              <Redo2 className="w-3.5 h-3.5 text-indigo-400" />
+              <span>Redo</span>
+            </button>
+            <span
+              className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono text-slate-400 px-2 border-l border-slate-800"
+              id="editor-history-indicator"
+              title={`Tracking up to ${maxHistorySize} granular edits`}
+            >
+              <History className="w-3 h-3 text-slate-500" />
+              {historyIndex}/{historyCount}
+            </span>
+          </div>
+
+          <div className="text-xs text-slate-400 bg-slate-900/80 border border-slate-800 px-3 py-1.5 rounded-xl">
+            Doc: <strong className="text-white">{resume.title}</strong>
+          </div>
         </div>
       </div>
 
+      {/* Multi-Panel Structured Grid: Outline Navigator + Accordion Form Panels */}
+      <div className="flex flex-col lg:flex-row gap-6 items-start">
+        {/* Left Navigation & History Panel */}
+        <aside
+          className="w-full lg:w-64 shrink-0 space-y-4 lg:sticky lg:top-4"
+          id="editor-outline-panel"
+        >
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                Section Outline
+              </span>
+              <div className="flex items-center space-x-1">
+                <button
+                  type="button"
+                  onClick={() => setAllAccordions(true)}
+                  className="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800"
+                  title="Expand All Panels"
+                  id="editor-expand-all-btn"
+                >
+                  <ChevronsUpDown className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllAccordions(false)}
+                  className="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800"
+                  title="Collapse All Panels"
+                  id="editor-collapse-all-btn"
+                >
+                  <ChevronsDownUp className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <nav className="space-y-1 text-xs" id="editor-section-outline">
+              <button
+                type="button"
+                onClick={() => jumpToPanel('structure')}
+                className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left text-slate-300 hover:bg-slate-800 hover:text-white transition-colors"
+              >
+                <span className="flex items-center gap-2 truncate">
+                  <Layers className="w-3.5 h-3.5 text-brand-400 shrink-0" />
+                  <span className="truncate font-medium">Section Manager</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => jumpToPanel('header')}
+                className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left text-slate-300 hover:bg-slate-800 hover:text-white transition-colors"
+              >
+                <span className="flex items-center gap-2 truncate">
+                  <User className="w-3.5 h-3.5 text-brand-400 shrink-0" />
+                  <span className="truncate font-medium">Header & Contact</span>
+                </span>
+              </button>
+
+              <div className="pt-1 border-t border-slate-800/80 space-y-1">
+                {sectionOrder.map((sec) => {
+                  const empty = isSectionEmpty(resume, sec);
+                  return (
+                    <button
+                      key={sec.id}
+                      type="button"
+                      onClick={() => jumpToPanel(sec.id)}
+                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left transition-colors ${
+                        sec.enabled
+                          ? 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                          : 'text-slate-500 hover:bg-slate-800/50'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 truncate min-w-0">
+                        {renderSectionIcon(sec)}
+                        <span className="truncate">{sec.title}</span>
+                      </span>
+                      {!sec.enabled ? (
+                        <EyeOff className="w-3 h-3 text-slate-500 shrink-0" />
+                      ) : empty ? (
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" title="Empty" />
+                      ) : (
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" title="Active" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </nav>
+          </div>
+
+          <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-slate-300 flex items-center gap-1.5">
+                <History className="w-3.5 h-3.5 text-brand-400" />
+                History Stack
+              </span>
+              <span className="font-mono text-[11px] text-brand-300" id="editor-history-counter">
+                {historyCount} / {maxHistorySize}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Safely tracks up to {maxHistorySize} granular edits with instant <strong className="text-slate-200">Ctrl+Z</strong> / <strong className="text-slate-200">Ctrl+Y</strong> restore.
+            </p>
+          </div>
+        </aside>
+
+        {/* Right Structured Accordion Panels Column */}
+        <div className="flex-1 min-w-0 w-full space-y-5" id="editor-panels-container">
       {/* 0. Section Structure, Ordering & Visibility Control Panel */}
       <div
         className="bg-slate-900 border border-brand-500/30 rounded-2xl p-5 space-y-4 shadow-lg"
         id="section-structure-manager"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-800 pb-3 gap-2">
-          <div>
-            <h2 className="text-sm font-bold text-white flex items-center space-x-2">
-              <Layers className="w-4 h-4 text-brand-400" />
-              <span>Section Ordering & Visibility Manager</span>
-            </h2>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              Toggle sections on/off, rename section headings, reorder layout hierarchy, or add custom sections.
-              Empty sections are automatically omitted from Live Preview & LaTeX.
-            </p>
-          </div>
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3 gap-2">
+          <button
+            type="button"
+            onClick={() => toggleAccordion('structure')}
+            className="flex items-center space-x-2 text-left flex-1 min-w-0 group"
+            id="accordion-toggle-structure"
+          >
+            {isAccordionOpen('structure') ? (
+              <ChevronDown className="w-4 h-4 text-slate-400 group-hover:text-white shrink-0" />
+            ) : (
+              <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-white shrink-0" />
+            )}
+            <Layers className="w-4 h-4 text-brand-400 shrink-0" />
+            <div>
+              <h2 className="text-sm font-bold text-white">
+                Section Ordering & Visibility Manager
+              </h2>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Toggle sections on/off, rename headings, reorder hierarchy, or add custom sections.
+              </p>
+            </div>
+          </button>
+          <span className="text-[11px] font-mono text-slate-400 shrink-0">
+            {sectionOrder.length} sections
+          </span>
         </div>
 
+        {isAccordionOpen('structure') && (
+        <div className="space-y-4" id="accordion-body-structure">
         {/* Ordered Section Rows */}
         <div className="space-y-2">
           {sectionOrder.map((sec, idx) => {
@@ -1067,16 +1307,32 @@ export const VisualEditor: React.FC = () => {
             </button>
           ))}
         </div>
+        </div>
+        )}
       </div>
 
       {/* 1. Header & Contact Section */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4" id="editor-section-header">
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-          <h2 className="text-sm font-bold text-white flex items-center space-x-2">
+          <button
+            type="button"
+            onClick={() => toggleAccordion('header')}
+            className="flex items-center space-x-2 text-left flex-1 group"
+            id="accordion-toggle-header"
+          >
+            {isAccordionOpen('header') ? (
+              <ChevronDown className="w-4 h-4 text-slate-400 group-hover:text-white" />
+            ) : (
+              <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-white" />
+            )}
             <User className="w-4 h-4 text-brand-400" />
-            <span>Header & Contact Information</span>
-          </h2>
+            <h2 className="text-sm font-bold text-white">Header & Contact Information</h2>
+          </button>
+          <span className="text-[11px] text-slate-400">{resume.header.links.length} links</span>
         </div>
+
+        {isAccordionOpen('header') && (
+        <div className="space-y-4" id="accordion-body-header">
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
           <div>
@@ -1182,11 +1438,14 @@ export const VisualEditor: React.FC = () => {
             ))}
           </div>
         </div>
+        </div>
+        )}
       </div>
 
       {/* 2. Dynamic Ordered Section Editor Panels */}
       {sectionOrder.map((section, idx) => {
         const empty = isSectionEmpty(resume, section);
+        const panelOpen = isAccordionOpen(section.id);
         return (
           <div
             key={section.id}
@@ -1197,6 +1456,15 @@ export const VisualEditor: React.FC = () => {
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
               <div className="flex items-center space-x-2 flex-1 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => toggleAccordion(section.id)}
+                  className="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition-colors"
+                  title={panelOpen ? 'Collapse section' : 'Expand section'}
+                  id={`accordion-toggle-${section.id}`}
+                >
+                  {panelOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                </button>
                 {renderSectionIcon(section)}
                 <input
                   type="text"
@@ -1250,23 +1518,29 @@ export const VisualEditor: React.FC = () => {
               </div>
             </div>
 
-            {section.enabled ? (
-              renderSectionBody(section)
-            ) : (
-              <div className="flex items-center justify-between py-2 px-3 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-400">
-                <span>This section is toggled off and omitted from rendered output without deleting your content.</span>
-                <button
-                  type="button"
-                  onClick={() => toggleSection(section.id)}
-                  className="text-brand-400 hover:underline font-semibold ml-3 flex-shrink-0"
-                >
-                  Re-enable
-                </button>
+            {panelOpen && (
+              <div id={`accordion-body-${section.id}`}>
+                {section.enabled ? (
+                  renderSectionBody(section)
+                ) : (
+                  <div className="flex items-center justify-between py-2 px-3 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-400">
+                    <span>This section is toggled off and omitted from rendered output without deleting your content.</span>
+                    <button
+                      type="button"
+                      onClick={() => toggleSection(section.id)}
+                      className="text-brand-400 hover:underline font-semibold ml-3 flex-shrink-0"
+                    >
+                      Re-enable
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
         );
       })}
+        </div>
+      </div>
     </div>
   );
 };

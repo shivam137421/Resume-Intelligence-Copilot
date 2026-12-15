@@ -30,7 +30,12 @@ import {
   renameResumeSection,
   moveResumeSection,
   addCustomResumeSection,
-  removeCustomResumeSection
+  removeCustomResumeSection,
+  MAX_HISTORY_SIZE,
+  HistoryStackState,
+  pushHistorySnapshot,
+  stepHistoryBack,
+  stepHistoryForward
 } from '../utils/defaultResume';
 import { apiClient } from '../services/apiClient';
 import {
@@ -43,6 +48,13 @@ import {
 } from '../services/supabaseClient';
 
 export const AUTOSAVE_DEBOUNCE_MS = 400;
+export {
+  MAX_HISTORY_SIZE,
+  pushHistorySnapshot,
+  stepHistoryBack,
+  stepHistoryForward
+};
+export type { HistoryStackState };
 
 export interface ResumeContextType {
   activeTab: WorkspaceTab;
@@ -87,6 +99,9 @@ export interface ResumeContextType {
   redo: () => void;
   canUndo: boolean;
   canRedo: boolean;
+  historyIndex: number;
+  historyCount: number;
+  maxHistorySize: number;
   resetToDefault: () => void;
   createNewResume: (options?: CreateResumeOptions) => ResumeData;
   initializeFromTemplate: (templateId: ResumeTemplateId, title?: string, useSampleData?: boolean) => ResumeData;
@@ -140,9 +155,16 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return createInitialResume();
   });
 
-  // Undo/Redo stack with deep cloned snapshots
-  const [history, setHistory] = useState<ResumeData[]>(() => [deepCloneResume(resume)]);
-  const [historyPointer, setHistoryPointer] = useState<number>(0);
+  // Undo/Redo stack with deep cloned snapshots (tracks up to 20 granular changes)
+  const [historyState, setHistoryState] = useState<HistoryStackState>(() => ({
+    snapshots: [deepCloneResume(resume)],
+    pointer: 0
+  }));
+  const historyStateRef = useRef<HistoryStackState>(historyState);
+
+  useEffect(() => {
+    historyStateRef.current = historyState;
+  }, [historyState]);
 
   const [versions, setVersions] = useState<ResumeVersion[]>(() => {
     const local = safeLocalStorage.getItem('ai_resume_versions');
@@ -255,16 +277,14 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setSyncStatus('saving');
     setSyncError(null);
 
-    // Optimistic state + undo/redo history snapshot
+    // Optimistic state + bounded undo/redo history snapshot (up to 20 changes)
     setResumeState(clonedResume);
     latestResumeRef.current = clonedResume;
     pendingResumeRef.current = clonedResume;
 
-    setHistory(h => {
-      const sliced = h.slice(0, historyPointer + 1);
-      return [...sliced, clonedResume];
-    });
-    setHistoryPointer(p => p + 1);
+    const nextHistory = pushHistorySnapshot(historyStateRef.current, clonedResume, MAX_HISTORY_SIZE);
+    historyStateRef.current = nextHistory;
+    setHistoryState(nextHistory);
 
     // Immediate local cache write to guarantee zero data loss on refresh/close
     safeLocalStorage.setItem('ai_resume_active', JSON.stringify(clonedResume));
@@ -275,7 +295,7 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const toPersist = pendingResumeRef.current || clonedResume;
       void flushPersistence(toPersist);
     }, AUTOSAVE_DEBOUNCE_MS);
-  }, [historyPointer, flushPersistence]);
+  }, [flushPersistence]);
 
   // Bi-directional cloud pull: hydrates newer cloud resume from Supabase on auth or mount
   const pullFromCloud = useCallback(async (): Promise<boolean> => {
@@ -294,6 +314,9 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // Only hydrate automatically if local cache isn't customized or cloud copy is newer
     if (!hasLocalCustomizations || cloudUpdated > localUpdated) {
       const hydrated = deepCloneResume(cloudResume);
+      const resetHistory: HistoryStackState = { snapshots: [deepCloneResume(hydrated)], pointer: 0 };
+      historyStateRef.current = resetHistory;
+      setHistoryState(resetHistory);
       setResumeState(hydrated);
       latestResumeRef.current = hydrated;
       safeLocalStorage.setItem('ai_resume_active', JSON.stringify(hydrated));
@@ -376,27 +399,40 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setResume(updated);
   }, [resume, setResume]);
 
+  // Shared helper to commit restored Undo/Redo snapshot and schedule persistence
+  const applyHistoryTransition = useCallback((nextHistory: HistoryStackState) => {
+    const target = nextHistory.snapshots[nextHistory.pointer];
+    if (!target) return;
+
+    const restored = deepCloneResume(target);
+    historyStateRef.current = nextHistory;
+    setHistoryState(nextHistory);
+    setResumeState(restored);
+    latestResumeRef.current = restored;
+    pendingResumeRef.current = restored;
+    safeLocalStorage.setItem('ai_resume_active', JSON.stringify(restored));
+
+    setIsSaving(true);
+    setSyncStatus('saving');
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      void flushPersistence(pendingResumeRef.current || restored);
+    }, AUTOSAVE_DEBOUNCE_MS);
+  }, [flushPersistence]);
+
   // Undo immutable navigation
   const undo = useCallback(() => {
-    if (historyPointer > 0 && history[historyPointer - 1]) {
-      const targetIndex = historyPointer - 1;
-      const prev = deepCloneResume(history[targetIndex]);
-      setResumeState(prev);
-      setHistoryPointer(targetIndex);
-      safeLocalStorage.setItem('ai_resume_active', JSON.stringify(prev));
-    }
-  }, [history, historyPointer]);
+    const current = historyStateRef.current;
+    if (current.pointer <= 0) return;
+    applyHistoryTransition(stepHistoryBack(current));
+  }, [applyHistoryTransition]);
 
   // Redo immutable navigation
   const redo = useCallback(() => {
-    if (historyPointer < history.length - 1 && history[historyPointer + 1]) {
-      const targetIndex = historyPointer + 1;
-      const next = deepCloneResume(history[targetIndex]);
-      setResumeState(next);
-      setHistoryPointer(targetIndex);
-      safeLocalStorage.setItem('ai_resume_active', JSON.stringify(next));
-    }
-  }, [history, historyPointer]);
+    const current = historyStateRef.current;
+    if (current.pointer >= current.snapshots.length - 1) return;
+    applyHistoryTransition(stepHistoryForward(current));
+  }, [applyHistoryTransition]);
 
   // Recalculate score from active resume
   const recalculateScore = useCallback(async (jdTextOverride?: string) => {
@@ -637,8 +673,11 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addJobApplication,
         undo,
         redo,
-        canUndo: historyPointer > 0,
-        canRedo: historyPointer < history.length - 1,
+        canUndo: historyState.pointer > 0,
+        canRedo: historyState.pointer < historyState.snapshots.length - 1,
+        historyIndex: historyState.pointer,
+        historyCount: Math.max(0, historyState.snapshots.length - 1),
+        maxHistorySize: MAX_HISTORY_SIZE,
         resetToDefault,
         createNewResume,
         initializeFromTemplate,
