@@ -12,6 +12,9 @@ export interface HeaderData {
   phone: string;
   location: string;
   headline?: string;
+  showEmail?: boolean;
+  showPhone?: boolean;
+  showLocation?: boolean;
   links: SocialLink[];
 }
 

@@ -23,7 +23,16 @@ import {
   Redo2,
   History,
   ChevronsDownUp,
-  ChevronsUpDown
+  ChevronsUpDown,
+  Linkedin,
+  Github,
+  Code2,
+  Link2,
+  Mail,
+  Phone,
+  MapPin,
+  CheckCircle2,
+  ShieldCheck
 } from 'lucide-react';
 import { useResume } from '../../context/ResumeContext';
 import {
@@ -38,7 +47,14 @@ import {
   SocialLink,
   ResumeSectionConfig
 } from '../../types/resume';
-import { generateUUID, isSectionEmpty } from '../../utils/defaultResume';
+import {
+  generateUUID,
+  isSectionEmpty,
+  SOCIAL_PLATFORM_PRESETS,
+  validateSocialUrl,
+  validateContactEmail,
+  validatePhoneNumber
+} from '../../utils/defaultResume';
 
 const QUICK_CUSTOM_PRESETS = ['Publications', 'Awards & Honors', 'Open Source', 'Volunteer Experience'];
 
@@ -147,12 +163,64 @@ export const VisualEditor: React.FC = () => {
     handleHeaderChange('links', newLinks);
   };
 
-  const addLink = () => {
+  const addLink = (platform: SocialLink['platform'] = 'other') => {
+    const preset = SOCIAL_PLATFORM_PRESETS.find((p) => p.platform === platform) || SOCIAL_PLATFORM_PRESETS[7];
     const newLinks: SocialLink[] = [
       ...resume.header.links,
-      { id: `lnk-${generateUUID()}`, platform: 'other', label: 'Website', url: 'https://', enabled: true }
+      {
+        id: `lnk-${generateUUID()}`,
+        platform: preset.platform,
+        label: preset.label,
+        url: preset.defaultUrl,
+        enabled: true
+      }
     ];
     handleHeaderChange('links', newLinks);
+  };
+
+  const handleLinkPlatformChange = (index: number, newPlatform: SocialLink['platform']) => {
+    const target = resume.header.links[index];
+    if (!target) return;
+    const preset = SOCIAL_PLATFORM_PRESETS.find((p) => p.platform === newPlatform);
+    const oldPreset = SOCIAL_PLATFORM_PRESETS.find((p) => p.platform === target.platform);
+    const shouldReplaceLabel = !target.label.trim() || (oldPreset && target.label === oldPreset.label);
+    const shouldReplaceUrl = !target.url.trim() || target.url === 'https://' || (oldPreset && target.url === oldPreset.defaultUrl);
+
+    const newLinks = [...resume.header.links];
+    newLinks[index] = {
+      ...target,
+      platform: newPlatform,
+      label: shouldReplaceLabel && preset ? preset.label : target.label,
+      url: shouldReplaceUrl && preset ? preset.defaultUrl : target.url
+    };
+    handleHeaderChange('links', newLinks);
+  };
+
+  const moveLink = (index: number, direction: 'up' | 'down') => {
+    const targetIdx = direction === 'up' ? index - 1 : index + 1;
+    if (targetIdx < 0 || targetIdx >= resume.header.links.length) return;
+    const list = [...resume.header.links];
+    const [moved] = list.splice(index, 1);
+    list.splice(targetIdx, 0, moved);
+    handleHeaderChange('links', list);
+  };
+
+  const renderPlatformIcon = (platform: SocialLink['platform']) => {
+    switch (platform) {
+      case 'linkedin':
+        return <Linkedin className="w-3.5 h-3.5 text-sky-400 shrink-0" />;
+      case 'github':
+        return <Github className="w-3.5 h-3.5 text-slate-200 shrink-0" />;
+      case 'leetcode':
+      case 'codechef':
+      case 'gfg':
+      case 'codeforces':
+        return <Code2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
+      case 'portfolio':
+        return <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
+      default:
+        return <Link2 className="w-3.5 h-3.5 text-brand-400 shrink-0" />;
+    }
   };
 
   // Skill Category Helpers (Customizable Categories + Toggle + Reorder)
@@ -1341,7 +1409,9 @@ export const VisualEditor: React.FC = () => {
               type="text"
               value={resume.header.fullName}
               onChange={(e) => handleHeaderChange('fullName', e.target.value)}
-              className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
+              placeholder="e.g. Alex Vance"
+              className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500 font-medium"
+              id="header-fullname-input"
             />
           </div>
           <div>
@@ -1350,92 +1420,289 @@ export const VisualEditor: React.FC = () => {
               type="text"
               value={resume.header.headline || ''}
               onChange={(e) => handleHeaderChange('headline', e.target.value)}
+              placeholder="e.g. Senior Full Stack & AI Engineer"
               className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
+              id="header-headline-input"
             />
           </div>
           <div>
-            <label className="block text-slate-400 font-medium mb-1">Email</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-slate-400 font-medium flex items-center gap-1">
+                <Mail className="w-3 h-3 text-brand-400" />
+                <span>Email</span>
+                {resume.header.email && (
+                  validateContactEmail(resume.header.email) ? (
+                    <CheckCircle2 className="w-3 h-3 text-emerald-400" aria-label="Valid email" />
+                  ) : (
+                    <AlertCircle className="w-3 h-3 text-amber-400" aria-label="Check email format" />
+                  )
+                )}
+              </label>
+              <button
+                type="button"
+                onClick={() => handleHeaderChange('showEmail', resume.header.showEmail === false)}
+                className={`text-[10px] flex items-center gap-1 px-1.5 py-0.5 rounded border ${
+                  resume.header.showEmail !== false
+                    ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/20'
+                    : 'text-slate-400 bg-slate-800 border-slate-700'
+                }`}
+                title="Toggle public visibility of email in preview"
+                id="toggle-contact-email"
+              >
+                {resume.header.showEmail !== false ? <Eye className="w-2.5 h-2.5" /> : <EyeOff className="w-2.5 h-2.5" />}
+                <span>{resume.header.showEmail !== false ? 'Shown' : 'Private'}</span>
+              </button>
+            </div>
             <input
               type="email"
               value={resume.header.email}
               onChange={(e) => handleHeaderChange('email', e.target.value)}
+              placeholder="alex.vance@example.com"
               className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
+              id="header-email-input"
             />
           </div>
           <div>
-            <label className="block text-slate-400 font-medium mb-1">Phone</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-slate-400 font-medium flex items-center gap-1">
+                <Phone className="w-3 h-3 text-brand-400" />
+                <span>Phone</span>
+                {resume.header.phone && (
+                  validatePhoneNumber(resume.header.phone) ? (
+                    <CheckCircle2 className="w-3 h-3 text-emerald-400" aria-label="Valid phone" />
+                  ) : (
+                    <AlertCircle className="w-3 h-3 text-amber-400" aria-label="Check phone digits" />
+                  )
+                )}
+              </label>
+              <button
+                type="button"
+                onClick={() => handleHeaderChange('showPhone', resume.header.showPhone === false)}
+                className={`text-[10px] flex items-center gap-1 px-1.5 py-0.5 rounded border ${
+                  resume.header.showPhone !== false
+                    ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/20'
+                    : 'text-slate-400 bg-slate-800 border-slate-700'
+                }`}
+                title="Toggle public visibility of phone number in preview"
+                id="toggle-contact-phone"
+              >
+                {resume.header.showPhone !== false ? <Eye className="w-2.5 h-2.5" /> : <EyeOff className="w-2.5 h-2.5" />}
+                <span>{resume.header.showPhone !== false ? 'Shown' : 'Private'}</span>
+              </button>
+            </div>
             <input
               type="text"
               value={resume.header.phone}
               onChange={(e) => handleHeaderChange('phone', e.target.value)}
+              placeholder="+1 (555) 234-5678"
               className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
+              id="header-phone-input"
             />
           </div>
           <div className="sm:col-span-2">
-            <label className="block text-slate-400 font-medium mb-1">Location</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-slate-400 font-medium flex items-center gap-1">
+                <MapPin className="w-3 h-3 text-brand-400" />
+                <span>Location</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => handleHeaderChange('showLocation', resume.header.showLocation === false)}
+                className={`text-[10px] flex items-center gap-1 px-1.5 py-0.5 rounded border ${
+                  resume.header.showLocation !== false
+                    ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/20'
+                    : 'text-slate-400 bg-slate-800 border-slate-700'
+                }`}
+                title="Toggle visibility of location in preview"
+                id="toggle-contact-location"
+              >
+                {resume.header.showLocation !== false ? <Eye className="w-2.5 h-2.5" /> : <EyeOff className="w-2.5 h-2.5" />}
+                <span>{resume.header.showLocation !== false ? 'Shown' : 'Private'}</span>
+              </button>
+            </div>
             <input
               type="text"
               value={resume.header.location}
               onChange={(e) => handleHeaderChange('location', e.target.value)}
+              placeholder="San Francisco, CA"
               className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
+              id="header-location-input"
             />
           </div>
         </div>
 
-        {/* Social Links Sub-Form */}
-        <div className="pt-3 border-t border-slate-800 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-300 flex items-center space-x-1.5">
-              <Globe className="w-3.5 h-3.5 text-brand-400" />
-              <span>Professional Links</span>
-            </span>
+        {/* Social & Professional Links Manager */}
+        <div className="pt-4 border-t border-slate-800 space-y-3" id="professional-links-manager">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-xs font-semibold text-slate-200 flex items-center space-x-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-brand-400" />
+                <span>Professional Links & Profiles</span>
+              </span>
+              <p className="text-[11px] text-slate-400">
+                Add LinkedIn, GitHub, LeetCode, Portfolio, or arbitrary custom links with live URL verification & visibility switches.
+              </p>
+            </div>
             <button
               type="button"
-              onClick={addLink}
-              className="text-xs text-brand-400 hover:text-brand-300 font-medium flex items-center space-x-1"
+              onClick={() => addLink('other')}
+              className="px-2.5 py-1.5 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg flex items-center space-x-1 transition-colors"
+              id="add-link-btn"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Add Link</span>
+              <span>Add Custom Link</span>
             </button>
           </div>
 
-          <div className="space-y-2">
-            {resume.header.links.map((link, idx) => (
-              <div key={link.id} className="flex items-center space-x-2 text-xs">
-                <input
-                  type="text"
-                  value={link.label}
-                  onChange={(e) => handleLinkChange(idx, 'label', e.target.value)}
-                  placeholder="Label"
-                  className="w-28 px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
-                />
-                <input
-                  type="text"
-                  value={link.url}
-                  onChange={(e) => handleLinkChange(idx, 'url', e.target.value)}
-                  placeholder="https://..."
-                  className="flex-1 px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleLinkChange(idx, 'enabled', !link.enabled)}
-                  className={`p-1.5 rounded-lg ${link.enabled ? 'text-emerald-400' : 'text-slate-500'}`}
-                  title={link.enabled ? 'Visible in preview' : 'Hidden'}
-                >
-                  {link.enabled ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const filtered = resume.header.links.filter((_, i) => i !== idx);
-                    handleHeaderChange('links', filtered);
-                  }}
-                  className="p-1.5 text-slate-400 hover:text-rose-400"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
+          {/* Quick Add Platform Pills */}
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="text-slate-500 mr-1">Quick Add Platform:</span>
+            {SOCIAL_PLATFORM_PRESETS.slice(0, 7).map((preset) => (
+              <button
+                key={preset.platform}
+                type="button"
+                onClick={() => addLink(preset.platform)}
+                className="inline-flex items-center space-x-1 px-2 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors"
+                id={`quick-add-link-${preset.platform}`}
+              >
+                {renderPlatformIcon(preset.platform)}
+                <span>+ {preset.label}</span>
+              </button>
             ))}
+          </div>
+
+          <div className="space-y-2">
+            {resume.header.links.length === 0 ? (
+              <div className="p-3 rounded-xl bg-slate-950/60 border border-dashed border-slate-700 text-center text-xs text-slate-400">
+                No professional links added yet. Click any platform button above to add one.
+              </div>
+            ) : (
+              resume.header.links.map((link, idx) => {
+                const urlCheck = validateSocialUrl(link.url);
+                const preset = SOCIAL_PLATFORM_PRESETS.find((p) => p.platform === link.platform);
+                return (
+                  <div
+                    key={link.id}
+                    className={`p-2.5 rounded-xl border space-y-2 text-xs transition-opacity ${
+                      link.enabled
+                        ? 'bg-slate-950/80 border-slate-800'
+                        : 'bg-slate-950/30 border-slate-800/60 opacity-65'
+                    }`}
+                    id={`social-link-row-${link.id}`}
+                  >
+                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                      {/* Platform Icon & Dropdown */}
+                      <div className="flex items-center space-x-1.5 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5">
+                        {renderPlatformIcon(link.platform)}
+                        <select
+                          value={link.platform}
+                          onChange={(e) => handleLinkPlatformChange(idx, e.target.value as SocialLink['platform'])}
+                          className="bg-transparent text-xs text-slate-200 focus:outline-none cursor-pointer"
+                          aria-label="Link platform"
+                          id={`link-platform-select-${link.id}`}
+                        >
+                          {SOCIAL_PLATFORM_PRESETS.map((p) => (
+                            <option key={p.platform} value={p.platform} className="bg-slate-900 text-white">
+                              {p.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Custom Link Label */}
+                      <input
+                        type="text"
+                        value={link.label}
+                        onChange={(e) => handleLinkChange(idx, 'label', e.target.value)}
+                        placeholder="Label"
+                        className="w-28 sm:w-32 px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white font-medium focus:outline-none focus:border-brand-500"
+                        id={`link-label-input-${link.id}`}
+                      />
+
+                      {/* Link URL */}
+                      <input
+                        type="url"
+                        value={link.url}
+                        onChange={(e) => handleLinkChange(idx, 'url', e.target.value)}
+                        placeholder={preset?.placeholder || 'https://...'}
+                        className={`flex-1 min-w-[180px] px-2.5 py-1.5 bg-slate-900 border rounded-lg text-white focus:outline-none ${
+                          urlCheck.isValid
+                            ? 'border-slate-700 focus:border-brand-500'
+                            : 'border-amber-500/60 focus:border-amber-400'
+                        }`}
+                        id={`link-url-input-${link.id}`}
+                      />
+
+                      {/* Validation Badge */}
+                      {urlCheck.isValid ? (
+                        <span
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 text-[10px] font-semibold shrink-0"
+                          title={`Verified URL: ${urlCheck.normalizedUrl}`}
+                        >
+                          <CheckCircle2 className="w-3 h-3" />
+                          Verified
+                        </span>
+                      ) : (
+                        <span
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-500/10 text-amber-300 border border-amber-500/20 text-[10px] font-semibold shrink-0"
+                          title={urlCheck.reason}
+                        >
+                          <AlertCircle className="w-3 h-3" />
+                          Check URL
+                        </span>
+                      )}
+
+                      {/* Reorder & Visibility & Delete Controls */}
+                      <div className="flex items-center space-x-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveLink(idx, 'up')}
+                          className="p-1 text-slate-400 hover:text-white disabled:opacity-25"
+                          title="Move Link Left/Up"
+                        >
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === resume.header.links.length - 1}
+                          onClick={() => moveLink(idx, 'down')}
+                          className="p-1 text-slate-400 hover:text-white disabled:opacity-25"
+                          title="Move Link Right/Down"
+                        >
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleLinkChange(idx, 'enabled', !link.enabled)}
+                          className={`p-1.5 rounded-lg border transition-colors ${
+                            link.enabled
+                              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20'
+                              : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+                          }`}
+                          title={link.enabled ? 'Visible in live preview' : 'Hidden from preview'}
+                          id={`toggle-link-${link.id}`}
+                        >
+                          {link.enabled ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const filtered = resume.header.links.filter((_, i) => i !== idx);
+                            handleHeaderChange('links', filtered);
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-rose-400 rounded-lg hover:bg-rose-500/10"
+                          title="Delete Link"
+                          id={`remove-link-${link.id}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
         </div>

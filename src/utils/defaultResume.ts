@@ -13,7 +13,8 @@ import {
   CertificationItem,
   CustomSection,
   CoreSectionKey,
-  ResumeSectionConfig
+  ResumeSectionConfig,
+  SocialLink
 } from '../types/resume';
 
 /**
@@ -1033,6 +1034,89 @@ export const stepHistoryForward = (state: HistoryStackState): HistoryStackState 
   };
 };
 
+export interface SocialPlatformPreset {
+  platform: SocialLink['platform'];
+  label: string;
+  placeholder: string;
+  defaultUrl: string;
+}
+
+export const SOCIAL_PLATFORM_PRESETS: SocialPlatformPreset[] = [
+  { platform: 'linkedin', label: 'LinkedIn', placeholder: 'https://linkedin.com/in/username', defaultUrl: 'https://linkedin.com/in/' },
+  { platform: 'github', label: 'GitHub', placeholder: 'https://github.com/username', defaultUrl: 'https://github.com/' },
+  { platform: 'leetcode', label: 'LeetCode', placeholder: 'https://leetcode.com/username', defaultUrl: 'https://leetcode.com/' },
+  { platform: 'codechef', label: 'CodeChef', placeholder: 'https://codechef.com/users/username', defaultUrl: 'https://codechef.com/users/' },
+  { platform: 'gfg', label: 'GeeksforGeeks', placeholder: 'https://auth.geeksforgeeks.org/user/username', defaultUrl: 'https://auth.geeksforgeeks.org/user/' },
+  { platform: 'codeforces', label: 'Codeforces', placeholder: 'https://codeforces.com/profile/username', defaultUrl: 'https://codeforces.com/profile/' },
+  { platform: 'portfolio', label: 'Portfolio', placeholder: 'https://yourdomain.dev', defaultUrl: 'https://' },
+  { platform: 'other', label: 'Website', placeholder: 'https://example.com', defaultUrl: 'https://' }
+];
+
+export interface UrlValidationResult {
+  isValid: boolean;
+  normalizedUrl: string;
+  reason?: string;
+}
+
+/**
+ * Validates and safely normalizes user-entered profile/portfolio URLs.
+ * Blocks unsafe schemes (javascript:, data:) and flags incomplete placeholders.
+ */
+export const validateSocialUrl = (rawUrl: string): UrlValidationResult => {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed || trimmed === 'https://' || trimmed === 'http://') {
+    return { isValid: false, normalizedUrl: '', reason: 'Enter a profile or website URL' };
+  }
+
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('javascript:') || lower.startsWith('data:') || lower.startsWith('vbscript:')) {
+    return { isValid: false, normalizedUrl: '', reason: 'Unsafe URL protocol rejected' };
+  }
+
+  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+
+  try {
+    const parsed = new URL(withProtocol);
+    if (!parsed.hostname || !parsed.hostname.includes('.')) {
+      return { isValid: false, normalizedUrl: withProtocol, reason: 'Domain name is incomplete' };
+    }
+    // Check incomplete social base paths with no handle
+    const normalizedPath = parsed.pathname.replace(/\/+$/, '');
+    if (
+      (parsed.hostname.includes('linkedin.com') && (normalizedPath === '/in' || normalizedPath === '')) ||
+      (parsed.hostname === 'github.com' && normalizedPath === '') ||
+      (parsed.hostname === 'leetcode.com' && normalizedPath === '')
+    ) {
+      return { isValid: false, normalizedUrl: withProtocol, reason: 'Add your profile handle after the domain' };
+    }
+    return { isValid: true, normalizedUrl: parsed.toString() };
+  } catch {
+    return { isValid: false, normalizedUrl: withProtocol, reason: 'Invalid URL format' };
+  }
+};
+
+export const validateContactEmail = (email: string): boolean => {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email || '').trim());
+};
+
+export const validatePhoneNumber = (phone: string): boolean => {
+  const digits = (phone || '').replace(/\D/g, '');
+  return digits.length >= 7 && digits.length <= 15;
+};
+
+/**
+ * Returns enabled social links that contain valid, non-empty normalized URLs.
+ */
+export const getEnabledValidLinks = (header: HeaderData): SocialLink[] => {
+  return (header.links || [])
+    .filter((link) => link.enabled && link.url && link.url.trim().length > 0)
+    .map((link) => {
+      const check = validateSocialUrl(link.url);
+      return check.isValid ? { ...link, url: check.normalizedUrl } : null;
+    })
+    .filter((item): item is SocialLink => item !== null);
+};
+
 /**
  * Master factory function supporting start from scratch or from pre-populated professional templates
  */
@@ -1248,8 +1332,18 @@ ${item.bullets.map((b) => `      \\item ${b}`).join('\n')}
 %----------HEADING----------
 \\begin{center}
     \\textbf{\\Huge \\scshape ${resume.header.fullName}} \\\\ \\vspace{1pt}
-    \\small ${resume.header.phone} $|$ \\href{mailto:${resume.header.email}}{\\underline{${resume.header.email}}} $|$ 
-    ${resume.header.location} $|$ \\href{https://${resume.header.links[0]?.url || 'linkedin.com'}}{\\underline{${resume.header.links[0]?.label || 'LinkedIn'}}}
+    \\small ${[
+      resume.header.showPhone !== false && resume.header.phone ? resume.header.phone : '',
+      resume.header.showEmail !== false && resume.header.email
+        ? `\\href{mailto:${resume.header.email}}{\\underline{${resume.header.email}}}`
+        : '',
+      resume.header.showLocation !== false && resume.header.location ? resume.header.location : '',
+      ...getEnabledValidLinks(resume.header).map(
+        (lnk) => `\\href{${lnk.url}}{\\underline{${lnk.label}}}`
+      )
+    ]
+      .filter(Boolean)
+      .join(' $|$ ')}
 \\end{center}
 
 ${renderableSections.map(renderSectionLatex).filter(Boolean).join('\n\n')}

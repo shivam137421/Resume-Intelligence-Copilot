@@ -1,8 +1,21 @@
 import React, { useRef, useState } from 'react';
-import { Palette, Download, ExternalLink, Eye } from 'lucide-react';
+import {
+  Palette,
+  Download,
+  ExternalLink,
+  Eye,
+  Linkedin,
+  Github,
+  Code2,
+  Globe,
+  Link2,
+  Mail,
+  Phone,
+  MapPin
+} from 'lucide-react';
 import { useResume } from '../../context/ResumeContext';
-import { ResumeTemplateId, ResumeSectionConfig } from '../../types/resume';
-import { getOrderedRenderableSections } from '../../utils/defaultResume';
+import { ResumeTemplateId, ResumeSectionConfig, SocialLink } from '../../types/resume';
+import { getOrderedRenderableSections, getEnabledValidLinks } from '../../utils/defaultResume';
 
 export interface ResumePreviewProps {
   onSwitchToEditor?: () => void;
@@ -30,6 +43,26 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
 
   // Dynamically compute ordered & non-empty enabled sections
   const renderableSections = getOrderedRenderableSections(resume);
+  const validLinks = getEnabledValidLinks(resume.header);
+
+  const renderPreviewLinkIcon = (platform: SocialLink['platform']) => {
+    if (resume.styling?.showIcons === false) return null;
+    switch (platform) {
+      case 'linkedin':
+        return <Linkedin className="w-3 h-3" />;
+      case 'github':
+        return <Github className="w-3 h-3" />;
+      case 'leetcode':
+      case 'codechef':
+      case 'gfg':
+      case 'codeforces':
+        return <Code2 className="w-3 h-3" />;
+      case 'portfolio':
+        return <Globe className="w-3 h-3" />;
+      default:
+        return <Link2 className="w-3 h-3" />;
+    }
+  };
 
   const renderSectionContent = (section: ResumeSectionConfig) => {
     const primaryColor = resume.styling?.primaryColor || '#0c8ee9';
@@ -351,30 +384,48 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
             {resume.header.headline && (
               <p className="text-sm font-semibold text-slate-700 tracking-wide">{resume.header.headline}</p>
             )}
-            <div className="flex flex-wrap justify-center items-center gap-2 text-xs text-slate-600 pt-1">
-              {resume.header.location && <span>{resume.header.location}</span>}
-              {resume.header.phone && <span>• {resume.header.phone}</span>}
-              {resume.header.email && <span>• {resume.header.email}</span>}
+            {/* Contact Info Row respecting permission exposure flags */}
+            <div className="flex flex-wrap justify-center items-center gap-3 text-xs text-slate-600 pt-1">
+              {resume.header.showLocation !== false && resume.header.location && (
+                <span className="inline-flex items-center gap-1">
+                  {resume.styling?.showIcons !== false && <MapPin className="w-3 h-3 text-slate-500" />}
+                  {resume.header.location}
+                </span>
+              )}
+              {resume.header.showPhone !== false && resume.header.phone && (
+                <span className="inline-flex items-center gap-1">
+                  {resume.styling?.showIcons !== false && <Phone className="w-3 h-3 text-slate-500" />}
+                  {resume.header.phone}
+                </span>
+              )}
+              {resume.header.showEmail !== false && resume.header.email && (
+                <a
+                  href={`mailto:${resume.header.email}`}
+                  className="inline-flex items-center gap-1 hover:underline text-slate-700"
+                >
+                  {resume.styling?.showIcons !== false && <Mail className="w-3 h-3 text-slate-500" />}
+                  {resume.header.email}
+                </a>
+              )}
             </div>
 
-            {/* Links */}
-            {resume.header.links.filter((l) => l.enabled && l.url).length > 0 && (
-              <div className="flex flex-wrap justify-center gap-3 text-xs pt-1">
-                {resume.header.links
-                  .filter((l) => l.enabled && l.url)
-                  .map((link) => (
-                    <a
-                      key={link.id}
-                      href={link.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-medium hover:underline flex items-center space-x-1"
-                      style={{ color: resume.styling?.primaryColor || '#0c8ee9' }}
-                    >
-                      <span>{link.label}</span>
-                      <ExternalLink className="w-2.5 h-2.5" />
-                    </a>
-                  ))}
+            {/* Social & Professional Links with Clean Labels & Icons */}
+            {validLinks.length > 0 && (
+              <div className="flex flex-wrap justify-center gap-3.5 text-xs pt-1" id="preview-header-links">
+                {validLinks.map((link) => (
+                  <a
+                    key={link.id}
+                    href={link.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium hover:underline inline-flex items-center space-x-1"
+                    style={{ color: resume.styling?.primaryColor || '#0c8ee9' }}
+                  >
+                    {renderPreviewLinkIcon(link.platform)}
+                    <span>{link.label || link.url}</span>
+                    <ExternalLink className="w-2.5 h-2.5 opacity-70" />
+                  </a>
+                ))}
               </div>
             )}
           </div>
