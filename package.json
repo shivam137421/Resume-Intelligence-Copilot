@@ -20,6 +20,7 @@
     "test:persistence": "tsx server/test-checkpoint-15.ts",
     "test:editor": "tsx server/test-checkpoint-16.ts",
     "test:header": "tsx server/test-checkpoint-17.ts",
+    "test:skills": "tsx server/test-checkpoint-18.ts",
     "preview": "vite preview",
     "start": "tsx server/index.ts"
   },

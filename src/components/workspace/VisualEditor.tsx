@@ -32,7 +32,8 @@ import {
   Phone,
   MapPin,
   CheckCircle2,
-  ShieldCheck
+  ShieldCheck,
+  X
 } from 'lucide-react';
 import { useResume } from '../../context/ResumeContext';
 import {
@@ -53,7 +54,11 @@ import {
   SOCIAL_PLATFORM_PRESETS,
   validateSocialUrl,
   validateContactEmail,
-  validatePhoneNumber
+  validatePhoneNumber,
+  SKILL_CATEGORY_PRESETS,
+  computeSummaryStats,
+  tokenizeSkillInput,
+  addResumeSkillCategory
 } from '../../utils/defaultResume';
 
 const QUICK_CUSTOM_PRESETS = ['Publications', 'Awards & Honors', 'Open Source', 'Volunteer Experience'];
@@ -79,6 +84,8 @@ export const VisualEditor: React.FC = () => {
   } = useResume();
 
   const [newCustomTitle, setNewCustomTitle] = useState('');
+  const [newSkillCategoryName, setNewSkillCategoryName] = useState('');
+  const [skillDrafts, setSkillDrafts] = useState<Record<string, string>>({});
   const [librarySavedId, setLibrarySavedId] = useState<string | null>(null);
 
   // Accordion open/collapsed state across all editor panels
@@ -223,13 +230,17 @@ export const VisualEditor: React.FC = () => {
     }
   };
 
-  // Skill Category Helpers (Customizable Categories + Toggle + Reorder)
-  const addSkillCategory = () => {
-    const updated: SkillCategory[] = [
-      ...resume.skills,
-      { id: `sk-${generateUUID()}`, category: 'Tools & Platforms', skills: [], enabled: true }
-    ];
-    setResume({ ...resume, skills: updated, updatedAt: new Date().toISOString() });
+  // Skill Category Helpers (Customizable Categories + Tokenization + Toggle + Reorder)
+  const addSkillCategory = (categoryName?: string, presetSkills: string[] = []) => {
+    const nextResume = addResumeSkillCategory(
+      resume,
+      categoryName || newSkillCategoryName.trim() || 'Tools & Platforms',
+      presetSkills
+    );
+    setResume(nextResume);
+    if (!categoryName) {
+      setNewSkillCategoryName('');
+    }
   };
 
   const updateSkillCategory = (index: number, partial: Partial<SkillCategory>) => {
@@ -239,8 +250,45 @@ export const VisualEditor: React.FC = () => {
   };
 
   const removeSkillCategory = (index: number) => {
+    const targetId = resume.skills[index]?.id;
     const updated = resume.skills.filter((_, i) => i !== index);
+    if (targetId) {
+      setSkillDrafts((prev) => {
+        const next = { ...prev };
+        delete next[targetId];
+        return next;
+      });
+    }
     setResume({ ...resume, skills: updated, updatedAt: new Date().toISOString() });
+  };
+
+  const handleSkillTagRemove = (catIdx: number, skillIndex: number) => {
+    const targetCat = resume.skills[catIdx];
+    if (!targetCat) return;
+    const nextSkills = targetCat.skills.filter((_, idx) => idx !== skillIndex);
+    updateSkillCategory(catIdx, { skills: nextSkills });
+    setSkillDrafts((prev) => ({
+      ...prev,
+      [targetCat.id]: nextSkills.join(', ')
+    }));
+  };
+
+  const handleSkillInputChange = (catIdx: number, categoryId: string, rawValue: string) => {
+    setSkillDrafts((prev) => ({ ...prev, [categoryId]: rawValue }));
+    updateSkillCategory(catIdx, { skills: tokenizeSkillInput(rawValue) });
+  };
+
+  const handleSkillInputBlur = (categoryId: string, canonicalSkills: string[]) => {
+    setSkillDrafts((prev) => {
+      const next = { ...prev };
+      delete next[categoryId];
+      return next;
+    });
+    // Ensure input normalizes cleanly on blur
+    const targetIdx = resume.skills.findIndex((sk) => sk.id === categoryId);
+    if (targetIdx !== -1 && canonicalSkills.length > 0) {
+      updateSkillCategory(targetIdx, { skills: canonicalSkills });
+    }
   };
 
   const moveSkillCategory = (index: number, direction: 'up' | 'down') => {
@@ -415,57 +463,150 @@ export const VisualEditor: React.FC = () => {
 
   const renderSectionBody = (section: ResumeSectionConfig) => {
     switch (section.key) {
-      case 'summary':
+      case 'summary': {
+        const stats = computeSummaryStats(resume.summary);
+        const statusBadge =
+          stats.status === 'optimal'
+            ? { text: 'Optimal ATS Length', cls: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20' }
+            : stats.status === 'short'
+            ? { text: 'Too Brief — Add Impact Metrics', cls: 'bg-amber-500/10 text-amber-300 border-amber-500/20' }
+            : stats.status === 'long'
+            ? { text: 'Dense — Trim < 85 Words', cls: 'bg-amber-500/10 text-amber-300 border-amber-500/20' }
+            : { text: 'Empty (Omitted)', cls: 'bg-slate-800 text-slate-400 border-slate-700' };
+
         return (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-[11px] text-slate-400">
-              <span>Concise 2-4 sentence career summary tailored to your target role</span>
-              <span className="font-mono">{resume.summary.split(/\s+/).filter(Boolean).length} words</span>
+          <div className="space-y-3" id="editor-summary-panel">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="text-slate-400">
+                Concise 2-4 sentence career summary optimized for ATS & recruiters
+              </span>
+              <div className="flex items-center space-x-2">
+                <span
+                  className={`px-2 py-0.5 rounded-full font-semibold border text-[10px] ${statusBadge.cls}`}
+                  id="summary-ats-guidance"
+                >
+                  {statusBadge.text}
+                </span>
+                <span className="font-mono text-brand-300" id="summary-word-count">
+                  {stats.words} words
+                </span>
+                <span className="font-mono text-slate-500" id="summary-char-count">
+                  ({stats.characters} chars)
+                </span>
+              </div>
             </div>
             <textarea
-              rows={3}
+              rows={4}
               value={resume.summary}
               onChange={(e) => setResume({ ...resume, summary: e.target.value, updatedAt: new Date().toISOString() })}
-              placeholder="Write a concise 2-3 sentence professional summary..."
+              placeholder="Write a concise 2-4 sentence professional summary highlighting years of experience, core stack, and quantified impact..."
               className="w-full p-3 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-brand-500 leading-relaxed"
               id="editor-summary-textarea"
             />
+            {resume.summary && (
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span>Estimated recruiter scan time: ~{stats.readingSeconds}s</span>
+                <button
+                  type="button"
+                  onClick={() => setResume({ ...resume, summary: '', updatedAt: new Date().toISOString() })}
+                  className="text-slate-400 hover:text-rose-400 transition-colors"
+                  id="editor-clear-summary-btn"
+                >
+                  Clear Summary
+                </button>
+              </div>
+            )}
           </div>
         );
+      }
 
-      case 'skills':
+      case 'skills': {
+        const totalSkillCount = resume.skills.reduce(
+          (acc, cat) => acc + (cat.enabled !== false ? cat.skills.length : 0),
+          0
+        );
+
         return (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] text-slate-400">
-                Customize skill category headings, toggle visibility, or reorder categories
-              </span>
-              <button
-                type="button"
-                onClick={addSkillCategory}
-                className="px-2.5 py-1 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg flex items-center space-x-1"
-                id="editor-add-skill-category"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Category</span>
-              </button>
+          <div className="space-y-4" id="editor-skills-panel">
+            {/* Skill Category Creator & Presets Toolbar */}
+            <div className="p-3 bg-slate-950/60 border border-slate-800 rounded-xl space-y-2.5" id="editor-skill-creator-bar">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="text-slate-400">
+                  Organize skills into ATS-scannable taxonomy groups with comma-separated tags
+                </span>
+                <span
+                  className="px-2 py-0.5 rounded-full bg-brand-500/10 text-brand-300 border border-brand-500/20 font-mono text-[10px]"
+                  id="editor-total-skills-badge"
+                >
+                  {totalSkillCount} active tags · {resume.skills.length} categories
+                </span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={newSkillCategoryName}
+                  onChange={(e) => setNewSkillCategoryName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addSkillCategory();
+                    }
+                  }}
+                  placeholder="New skill category name (e.g. AI & ML, Languages, Cloud)..."
+                  className="flex-1 px-3 py-1.5 text-xs bg-slate-900 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
+                  id="new-skill-category-input"
+                />
+                <button
+                  type="button"
+                  onClick={() => addSkillCategory()}
+                  className="px-3 py-1.5 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg flex items-center justify-center space-x-1 shrink-0"
+                  id="editor-add-skill-category"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Category</span>
+                </button>
+              </div>
+
+              {/* Preset Taxonomy Quick Add Pills */}
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="text-slate-500 mr-1">Taxonomy Presets:</span>
+                {SKILL_CATEGORY_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => addSkillCategory(preset.category, preset.suggestedSkills)}
+                    className="px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+                    id={`quick-add-skill-${preset.id}`}
+                    title={`Add "${preset.category}" with sample tags: ${preset.suggestedSkills.join(', ')}`}
+                  >
+                    + {preset.category}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {resume.skills.length === 0 ? (
               <div className="p-4 rounded-xl bg-slate-900/50 border border-dashed border-slate-700 text-center text-xs text-slate-400">
-                No skill categories yet. Empty sections are omitted from preview. Click "+ Add Category" to add one.
+                No skill categories yet. Empty sections are omitted from preview. Click "+ Add Category" or any preset above.
               </div>
             ) : (
               resume.skills.map((skillCat, catIdx) => {
                 const isCatEnabled = skillCat.enabled !== false;
+                const inputVal =
+                  skillDrafts[skillCat.id] !== undefined
+                    ? skillDrafts[skillCat.id]
+                    : skillCat.skills.join(', ');
+
                 return (
                   <div
                     key={skillCat.id}
-                    className={`p-3 rounded-xl border space-y-2 text-xs transition-opacity ${
+                    className={`p-3.5 rounded-xl border space-y-2.5 text-xs transition-opacity ${
                       isCatEnabled
                         ? 'bg-slate-900/70 border-slate-700/70'
                         : 'bg-slate-900/30 border-slate-800 opacity-60'
                     }`}
+                    id={`skill-category-card-${skillCat.id}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <input
@@ -474,7 +615,11 @@ export const VisualEditor: React.FC = () => {
                         onChange={(e) => updateSkillCategory(catIdx, { category: e.target.value })}
                         placeholder="Category Name"
                         className="bg-transparent font-semibold text-brand-300 focus:outline-none border-b border-slate-700 focus:border-brand-500 flex-1"
+                        id={`skill-category-title-${skillCat.id}`}
                       />
+                      <span className="text-[10px] font-mono text-slate-400">
+                        {skillCat.skills.length} skills
+                      </span>
                       <div className="flex items-center space-x-1">
                         <button
                           type="button"
@@ -509,31 +654,52 @@ export const VisualEditor: React.FC = () => {
                           onClick={() => removeSkillCategory(catIdx)}
                           className="p-1 text-slate-400 hover:text-rose-400"
                           title="Remove skill category"
+                          id={`remove-skill-category-${skillCat.id}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
+
                     <input
                       type="text"
-                      value={skillCat.skills.join(', ')}
-                      onChange={(e) =>
-                        updateSkillCategory(catIdx, {
-                          skills: e.target.value
-                            .split(',')
-                            .map((s) => s.trim())
-                            .filter(Boolean)
-                        })
-                      }
-                      placeholder="Comma separated skills: e.g. React, TypeScript, Node.js"
+                      value={inputVal}
+                      onChange={(e) => handleSkillInputChange(catIdx, skillCat.id, e.target.value)}
+                      onBlur={() => handleSkillInputBlur(skillCat.id, skillCat.skills)}
+                      placeholder="Comma separated skills: e.g. PyTorch, TensorFlow, LangChain"
                       className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-brand-500"
+                      id={`skill-category-tags-input-${skillCat.id}`}
                     />
+
+                    {/* Tokenized Skill Tag Chips */}
+                    {skillCat.skills.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {skillCat.skills.map((tag, sIdx) => (
+                          <span
+                            key={`${skillCat.id}-tag-${sIdx}`}
+                            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 border border-slate-700 text-[11px]"
+                            id={`skill-tag-pill-${skillCat.id}-${sIdx}`}
+                          >
+                            <span>{tag}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleSkillTagRemove(catIdx, sIdx)}
+                              className="text-slate-400 hover:text-rose-400 focus:outline-none"
+                              aria-label={`Remove ${tag}`}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })
             )}
           </div>
         );
+      }
 
       case 'experience':
         return (

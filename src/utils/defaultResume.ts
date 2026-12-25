@@ -1117,6 +1117,118 @@ export const getEnabledValidLinks = (header: HeaderData): SocialLink[] => {
     .filter((item): item is SocialLink => item !== null);
 };
 
+export interface SkillCategoryPreset {
+  id: string;
+  category: string;
+  suggestedSkills: string[];
+}
+
+export const SKILL_CATEGORY_PRESETS: SkillCategoryPreset[] = [
+  { id: 'languages', category: 'Languages', suggestedSkills: ['TypeScript', 'Python', 'Go', 'SQL'] },
+  { id: 'frameworks', category: 'Frameworks', suggestedSkills: ['React', 'Next.js', 'Node.js', 'Express'] },
+  { id: 'cloud', category: 'Cloud', suggestedSkills: ['AWS', 'Docker', 'Kubernetes', 'Terraform'] },
+  { id: 'databases', category: 'Databases', suggestedSkills: ['PostgreSQL', 'Redis', 'MongoDB', 'Supabase'] },
+  { id: 'ai-ml', category: 'AI & ML', suggestedSkills: ['PyTorch', 'TensorFlow', 'LangChain', 'OpenAI API'] }
+];
+
+export interface SummaryStats {
+  words: number;
+  characters: number;
+  readingSeconds: number;
+  status: 'empty' | 'short' | 'optimal' | 'long';
+}
+
+/**
+ * Computes real-time ATS summary length & readability metrics
+ */
+export const computeSummaryStats = (summary: string): SummaryStats => {
+  const trimmed = (summary || '').trim();
+  const words = trimmed ? trimmed.split(/\s+/).filter(Boolean).length : 0;
+  const characters = summary ? summary.length : 0;
+  const readingSeconds = words > 0 ? Math.max(1, Math.round((words / 220) * 60)) : 0;
+
+  let status: SummaryStats['status'] = 'empty';
+  if (words > 0 && words < 25) status = 'short';
+  else if (words >= 25 && words <= 85) status = 'optimal';
+  else if (words > 85) status = 'long';
+
+  return { words, characters, readingSeconds, status };
+};
+
+/**
+ * Tokenizes comma-, semicolon-, or newline-separated skill tags with case-insensitive deduplication
+ */
+export const tokenizeSkillInput = (rawInput: string): string[] => {
+  const parts = (rawInput || '')
+    .split(/[,;\n]+/)
+    .map((token) => token.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const skill of parts) {
+    const key = skill.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(skill);
+    }
+  }
+  return unique;
+};
+
+/**
+ * Pure helper: creates a new skill category on ResumeData cleanly
+ */
+export const addResumeSkillCategory = (
+  resume: ResumeData,
+  categoryName: string,
+  initialSkills: string[] = []
+): ResumeData => {
+  const cloned = deepCloneResume(resume);
+  const cleanName = categoryName.trim() || 'Technical Skills';
+  const newCategory: SkillCategory = {
+    id: `sk-${generateUUID()}`,
+    category: cleanName,
+    skills: tokenizeSkillInput(initialSkills.join(', ')),
+    enabled: true
+  };
+  return {
+    ...cloned,
+    skills: [...(cloned.skills || []), newCategory],
+    updatedAt: new Date().toISOString()
+  };
+};
+
+/**
+ * Pure helper: renames a skill category by ID
+ */
+export const renameResumeSkillCategory = (
+  resume: ResumeData,
+  categoryId: string,
+  newName: string
+): ResumeData => {
+  const cloned = deepCloneResume(resume);
+  return {
+    ...cloned,
+    skills: (cloned.skills || []).map((sk) =>
+      sk.id === categoryId ? { ...sk, category: newName } : sk
+    ),
+    updatedAt: new Date().toISOString()
+  };
+};
+
+/**
+ * Pure helper: deletes a skill category by ID
+ */
+export const removeResumeSkillCategory = (resume: ResumeData, categoryId: string): ResumeData => {
+  const cloned = deepCloneResume(resume);
+  return {
+    ...cloned,
+    skills: (cloned.skills || []).filter((sk) => sk.id !== categoryId),
+    updatedAt: new Date().toISOString()
+  };
+};
+
 /**
  * Master factory function supporting start from scratch or from pre-populated professional templates
  */
