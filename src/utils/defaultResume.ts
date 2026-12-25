@@ -1229,6 +1229,140 @@ export const removeResumeSkillCategory = (resume: ResumeData, categoryId: string
   };
 };
 
+const MONTH_ABBREVS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * Formats YYYY-MM or YYYY date strings into human-readable resume dates (e.g. "2023-01" -> "Jan 2023")
+ */
+export const formatTimelineDate = (rawDate: string): string => {
+  const trimmed = (rawDate || '').trim();
+  if (!trimmed) return '';
+  if (/^present$/i.test(trimmed)) return 'Present';
+
+  const ymMatch = trimmed.match(/^(\d{4})-(\d{1,2})$/);
+  if (ymMatch) {
+    const year = ymMatch[1];
+    const monthNum = parseInt(ymMatch[2], 10);
+    if (monthNum >= 1 && monthNum <= 12) {
+      return `${MONTH_ABBREVS[monthNum - 1]} ${year}`;
+    }
+  }
+  return trimmed;
+};
+
+/**
+ * Converts a date string (YYYY-MM, YYYY, or Present) to comparable numeric key YYYYMM
+ */
+export const toTimelineSortKey = (dateStr: string, isCurrent?: boolean): number => {
+  if (isCurrent || /^present$/i.test((dateStr || '').trim())) {
+    return 999912;
+  }
+  const trimmed = (dateStr || '').trim();
+  const ym = trimmed.match(/^(\d{4})-(\d{1,2})/);
+  if (ym) {
+    return parseInt(ym[1], 10) * 100 + parseInt(ym[2], 10);
+  }
+  const y = trimmed.match(/^(\d{4})/);
+  if (y) {
+    return parseInt(y[1], 10) * 100 + 12;
+  }
+  return 0;
+};
+
+/**
+ * Validates startDate <= endDate consistency cleanly
+ */
+export const validateDateRange = (
+  startDate: string,
+  endDate: string,
+  current?: boolean
+): { isValid: boolean; reason?: string } => {
+  const startKey = toTimelineSortKey(startDate, false);
+  const endKey = toTimelineSortKey(endDate, current);
+  if (!startDate.trim()) {
+    return { isValid: false, reason: 'Start date required' };
+  }
+  if (!current && !endDate.trim()) {
+    return { isValid: false, reason: 'End date or Present required' };
+  }
+  if (startKey > 0 && endKey > 0 && startKey > endKey) {
+    return { isValid: false, reason: 'Start date cannot be after end date' };
+  }
+  return { isValid: true };
+};
+
+/**
+ * Sorts timeline entries chronologically (most recent / Present first)
+ */
+export const sortChronologicalDesc = <T extends { startDate: string; endDate: string; current?: boolean }>(
+  items: T[]
+): T[] => {
+  return [...items].sort((a, b) => {
+    const endDiff = toTimelineSortKey(b.endDate, b.current) - toTimelineSortKey(a.endDate, a.current);
+    if (endDiff !== 0) return endDiff;
+    return toTimelineSortKey(b.startDate, false) - toTimelineSortKey(a.startDate, false);
+  });
+};
+
+export const STRONG_ACTION_VERBS = [
+  'architected', 'accelerated', 'automated', 'built', 'created', 'cut', 'delivered',
+  'designed', 'developed', 'directed', 'drove', 'engineered', 'established',
+  'expanded', 'implemented', 'improved', 'increased', 'integrated', 'launched',
+  'led', 'migrated', 'optimized', 'orchestrated', 'pioneered', 'reduced',
+  'redesigned', 'scaled', 'slashed', 'spearheaded', 'streamlined', 'transformed'
+];
+
+export const analyzeBulletQuality = (bullet: string): { hasActionVerb: boolean; hasMetric: boolean } => {
+  const trimmed = (bullet || '').trim();
+  const firstWord = trimmed.split(/\s+/)[0]?.toLowerCase().replace(/[^a-z]/g, '') || '';
+  const hasActionVerb = STRONG_ACTION_VERBS.includes(firstWord);
+  const hasMetric = /\d+%|\$\d+|\d+[kmb+x]|\b\d+\b/i.test(trimmed);
+  return { hasActionVerb, hasMetric };
+};
+
+export const addExperienceBullet = (
+  resume: ResumeData,
+  expIndex: number,
+  bulletText: string = 'Delivered measurable impact using scalable engineering practices.'
+): ResumeData => {
+  const cloned = deepCloneResume(resume);
+  const target = cloned.experience[expIndex];
+  if (!target) return cloned;
+  target.bullets = [...target.bullets, bulletText];
+  cloned.updatedAt = new Date().toISOString();
+  return cloned;
+};
+
+export const moveExperienceBullet = (
+  resume: ResumeData,
+  expIndex: number,
+  bulletIndex: number,
+  direction: 'up' | 'down'
+): ResumeData => {
+  const cloned = deepCloneResume(resume);
+  const target = cloned.experience[expIndex];
+  if (!target) return cloned;
+  const targetIdx = direction === 'up' ? bulletIndex - 1 : bulletIndex + 1;
+  if (targetIdx < 0 || targetIdx >= target.bullets.length) return cloned;
+  const [moved] = target.bullets.splice(bulletIndex, 1);
+  target.bullets.splice(targetIdx, 0, moved);
+  cloned.updatedAt = new Date().toISOString();
+  return cloned;
+};
+
+export const removeExperienceBullet = (
+  resume: ResumeData,
+  expIndex: number,
+  bulletIndex: number
+): ResumeData => {
+  const cloned = deepCloneResume(resume);
+  const target = cloned.experience[expIndex];
+  if (!target) return cloned;
+  target.bullets = target.bullets.filter((_, idx) => idx !== bulletIndex);
+  cloned.updatedAt = new Date().toISOString();
+  return cloned;
+};
+
 /**
  * Master factory function supporting start from scratch or from pre-populated professional templates
  */
@@ -1351,7 +1485,7 @@ export const generateLatexFromResume = (resume: ResumeData): string => {
           .map(
             (exp) => `  \\item
     \\begin{tabular*}{0.97\\textwidth}[t]{l@{\\extracolsep{\\fill}}r}
-      \\textbf{${exp.company}} & ${exp.startDate} -- ${exp.current ? 'Present' : exp.endDate} \\\\
+      \\textbf{${exp.company}} & ${formatTimelineDate(exp.startDate)} -- ${exp.current ? 'Present' : formatTimelineDate(exp.endDate)} \\\\
       \\textit{\\small ${exp.position}} & \\textit{\\small ${exp.location}} \\\\
     \\end{tabular*}\\vspace{-5pt}
     \\begin{itemize}
@@ -1374,9 +1508,13 @@ ${p.bullets.map((b) => `      \\item ${b}`).join('\n')}
           .map(
             (edu) => `  \\item
     \\begin{tabular*}{0.97\\textwidth}[t]{l@{\\extracolsep{\\fill}}r}
-      \\textbf{${edu.institution}} & ${edu.startDate} -- ${edu.endDate} \\\\
-      \\textit{\\small ${edu.degree}} & \\textit{\\small ${edu.location}} \\\\
-    \\end{tabular*}`
+      \\textbf{${edu.institution}} & ${formatTimelineDate(edu.startDate)} -- ${formatTimelineDate(edu.endDate)} \\\\
+      \\textit{\\small ${edu.degree}${edu.fieldOfStudy ? ` in ${edu.fieldOfStudy}` : ''}${edu.gpa ? ` (GPA: ${edu.gpa})` : ''}} & \\textit{\\small ${edu.location}} \\\\
+    \\end{tabular*}${
+              edu.relevantCoursework && edu.relevantCoursework.length > 0
+                ? `\n    \\\\ \\small{\\textbf{Relevant Coursework:} ${edu.relevantCoursework.join(', ')}}`
+                : ''
+            }`
           )
           .join('\n')}\n\\end{itemize}`;
       case 'certifications':

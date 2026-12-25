@@ -15,7 +15,11 @@ import {
 } from 'lucide-react';
 import { useResume } from '../../context/ResumeContext';
 import { ResumeTemplateId, ResumeSectionConfig, SocialLink } from '../../types/resume';
-import { getOrderedRenderableSections, getEnabledValidLinks } from '../../utils/defaultResume';
+import {
+  getOrderedRenderableSections,
+  getEnabledValidLinks,
+  formatTimelineDate
+} from '../../utils/defaultResume';
 
 export interface ResumePreviewProps {
   onSwitchToEditor?: () => void;
@@ -121,7 +125,7 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
                 <div className="flex justify-between items-baseline">
                   <span className="font-bold text-slate-900 text-sm">{exp.position}</span>
                   <span className="text-slate-600 text-[11px] font-medium">
-                    {exp.startDate} – {exp.current ? 'Present' : exp.endDate}
+                    {formatTimelineDate(exp.startDate)} – {exp.current ? 'Present' : formatTimelineDate(exp.endDate)}
                   </span>
                 </div>
                 <div className="flex justify-between items-baseline italic text-slate-700">
@@ -193,16 +197,23 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
                 <div className="flex justify-between font-bold text-slate-900">
                   <span>{edu.institution}</span>
                   <span className="text-slate-600 text-[11px] font-normal">
-                    {edu.startDate} – {edu.endDate}
+                    {formatTimelineDate(edu.startDate)} – {formatTimelineDate(edu.endDate)}
                   </span>
                 </div>
                 <div className="flex justify-between text-slate-700 italic">
                   <span>
                     {edu.degree}
                     {edu.fieldOfStudy ? ` in ${edu.fieldOfStudy}` : ''}
+                    {edu.gpa ? ` • GPA: ${edu.gpa}` : ''}
                   </span>
-                  {edu.gpa && <span className="font-normal">GPA: {edu.gpa}</span>}
+                  {edu.location && <span className="font-normal">{edu.location}</span>}
                 </div>
+                {edu.relevantCoursework && edu.relevantCoursework.length > 0 && (
+                  <p className="text-[11px] text-slate-600 pt-0.5">
+                    <span className="font-semibold text-slate-800">Relevant Coursework:</span>{' '}
+                    {edu.relevantCoursework.join(', ')}
+                  </p>
+                )}
               </div>
             ))}
           </div>

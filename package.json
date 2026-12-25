@@ -21,6 +21,7 @@
     "test:editor": "tsx server/test-checkpoint-16.ts",
     "test:header": "tsx server/test-checkpoint-17.ts",
     "test:skills": "tsx server/test-checkpoint-18.ts",
+    "test:timeline": "tsx server/test-checkpoint-19.ts",
     "preview": "vite preview",
     "start": "tsx server/index.ts"
   },

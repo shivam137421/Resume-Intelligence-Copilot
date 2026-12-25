@@ -33,7 +33,9 @@ import {
   MapPin,
   CheckCircle2,
   ShieldCheck,
-  X
+  X,
+  ArrowUpDown,
+  Calendar
 } from 'lucide-react';
 import { useResume } from '../../context/ResumeContext';
 import {
@@ -58,7 +60,14 @@ import {
   SKILL_CATEGORY_PRESETS,
   computeSummaryStats,
   tokenizeSkillInput,
-  addResumeSkillCategory
+  addResumeSkillCategory,
+  formatTimelineDate,
+  validateDateRange,
+  sortChronologicalDesc,
+  analyzeBulletQuality,
+  addExperienceBullet,
+  moveExperienceBullet,
+  removeExperienceBullet
 } from '../../utils/defaultResume';
 
 const QUICK_CUSTOM_PRESETS = ['Publications', 'Awards & Honors', 'Open Source', 'Volunteer Experience'];
@@ -86,6 +95,7 @@ export const VisualEditor: React.FC = () => {
   const [newCustomTitle, setNewCustomTitle] = useState('');
   const [newSkillCategoryName, setNewSkillCategoryName] = useState('');
   const [skillDrafts, setSkillDrafts] = useState<Record<string, string>>({});
+  const [courseworkDrafts, setCourseworkDrafts] = useState<Record<string, string>>({});
   const [librarySavedId, setLibrarySavedId] = useState<string | null>(null);
 
   // Accordion open/collapsed state across all editor panels
@@ -335,6 +345,14 @@ export const VisualEditor: React.FC = () => {
     setResume({ ...resume, experience: list, updatedAt: new Date().toISOString() });
   };
 
+  const sortExperienceChronologically = () => {
+    setResume({
+      ...resume,
+      experience: sortChronologicalDesc(resume.experience),
+      updatedAt: new Date().toISOString()
+    });
+  };
+
   // Project Helpers
   const addProject = () => {
     const newItem: ProjectItem = {
@@ -390,8 +408,33 @@ export const VisualEditor: React.FC = () => {
   };
 
   const removeEducation = (index: number) => {
+    const targetId = resume.education[index]?.id;
     const list = resume.education.filter((_, i) => i !== index);
+    if (targetId) {
+      setCourseworkDrafts((prev) => {
+        const next = { ...prev };
+        delete next[targetId];
+        return next;
+      });
+    }
     setResume({ ...resume, education: list, updatedAt: new Date().toISOString() });
+  };
+
+  const moveEducation = (index: number, direction: 'up' | 'down') => {
+    const newIdx = direction === 'up' ? index - 1 : index + 1;
+    if (newIdx < 0 || newIdx >= resume.education.length) return;
+    const list = [...resume.education];
+    const [moved] = list.splice(index, 1);
+    list.splice(newIdx, 0, moved);
+    setResume({ ...resume, education: list, updatedAt: new Date().toISOString() });
+  };
+
+  const sortEducationChronologically = () => {
+    setResume({
+      ...resume,
+      education: sortChronologicalDesc(resume.education),
+      updatedAt: new Date().toISOString()
+    });
   };
 
   // Certification Helpers
@@ -703,19 +746,34 @@ export const VisualEditor: React.FC = () => {
 
       case 'experience':
         return (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
+          <div className="space-y-3" id="editor-experience-panel">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] text-slate-400">
                 {resume.experience.length} position{resume.experience.length === 1 ? '' : 's'}
               </span>
-              <button
-                type="button"
-                onClick={addExperience}
-                className="px-2.5 py-1 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg flex items-center space-x-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Position</span>
-              </button>
+              <div className="flex items-center space-x-2">
+                {resume.experience.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={sortExperienceChronologically}
+                    className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg border border-slate-700 flex items-center space-x-1"
+                    title="Sort reverse-chronologically (most recent / Present first)"
+                    id="editor-sort-experience-btn"
+                  >
+                    <ArrowUpDown className="w-3.5 h-3.5 text-brand-400" />
+                    <span>Sort Newest First</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={addExperience}
+                  className="px-2.5 py-1 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg flex items-center space-x-1"
+                  id="editor-add-experience-btn"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Position</span>
+                </button>
+              </div>
             </div>
 
             {resume.experience.length === 0 ? (
@@ -723,141 +781,239 @@ export const VisualEditor: React.FC = () => {
                 No work experience entries yet. Empty sections are omitted from preview.
               </div>
             ) : (
-              resume.experience.map((exp, idx) => (
-                <div key={exp.id} className="p-4 bg-slate-900/60 border border-slate-700/60 rounded-xl space-y-3 text-xs">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                    <span className="font-semibold text-slate-300">
-                      Position #{idx + 1}: {exp.position || 'Role'}
-                    </span>
-                    <div className="flex items-center space-x-1">
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => moveExperience(idx, 'up')}
-                        className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
-                        title="Move Up"
-                      >
-                        <ChevronUp className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === resume.experience.length - 1}
-                        onClick={() => moveExperience(idx, 'down')}
-                        className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
-                        title="Move Down"
-                      >
-                        <ChevronDown className="w-4 h-4" />
-                      </button>
+              resume.experience.map((exp, idx) => {
+                const dateCheck = validateDateRange(exp.startDate, exp.endDate, exp.current);
+                return (
+                  <div
+                    key={exp.id}
+                    className="p-4 bg-slate-900/60 border border-slate-700/60 rounded-xl space-y-3 text-xs"
+                    id={`experience-card-${exp.id}`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                      <div className="flex items-center space-x-2">
+                        <span className="font-semibold text-slate-200">
+                          Position #{idx + 1}: {exp.position || 'Role'}
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 text-[10px] font-mono">
+                          <Calendar className="w-2.5 h-2.5 text-brand-400" />
+                          {formatTimelineDate(exp.startDate) || '?'} –{' '}
+                          {exp.current ? 'Present' : formatTimelineDate(exp.endDate) || '?'}
+                        </span>
+                        {!dateCheck.isValid && (
+                          <span
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20 text-[10px]"
+                            title={dateCheck.reason}
+                          >
+                            <AlertCircle className="w-2.5 h-2.5" />
+                            {dateCheck.reason}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center space-x-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveExperience(idx, 'up')}
+                          className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                          title="Move Position Up"
+                        >
+                          <ChevronUp className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === resume.experience.length - 1}
+                          onClick={() => moveExperience(idx, 'down')}
+                          className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                          title="Move Position Down"
+                        >
+                          <ChevronDown className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-slate-400 mb-1">Company</label>
-                      <input
-                        type="text"
-                        value={exp.company}
-                        onChange={(e) => updateExperience(idx, { ...exp, company: e.target.value })}
-                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-slate-400 mb-1">Position / Title</label>
-                      <input
-                        type="text"
-                        value={exp.position}
-                        onChange={(e) => updateExperience(idx, { ...exp, position: e.target.value })}
-                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-slate-400 mb-1">Start Date</label>
-                      <input
-                        type="text"
-                        value={exp.startDate}
-                        onChange={(e) => updateExperience(idx, { ...exp, startDate: e.target.value })}
-                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-slate-400 mb-1">End Date</label>
-                      <input
-                        type="text"
-                        value={exp.endDate}
-                        onChange={(e) => updateExperience(idx, { ...exp, endDate: e.target.value })}
-                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-slate-400 font-medium">Achievement Bullets</label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          addToLibrary({
-                            category: 'experience',
-                            title: `${exp.position} at ${exp.company}`,
-                            data: exp,
-                            tags: [exp.company]
-                          });
-                          setLibrarySavedId(exp.id);
-                          setTimeout(() => setLibrarySavedId(null), 2000);
-                        }}
-                        className="text-[11px] text-amber-400 hover:underline flex items-center space-x-1"
-                      >
-                        <Bookmark className="w-3 h-3" />
-                        <span>{librarySavedId === exp.id ? 'Saved!' : 'Save to Content Library'}</span>
-                      </button>
-                    </div>
-                    {exp.bullets.map((b, bIdx) => (
-                      <div key={bIdx} className="flex items-center space-x-2 mb-2">
-                        <textarea
-                          rows={2}
-                          value={b}
-                          onChange={(e) => {
-                            const newBullets = [...exp.bullets];
-                            newBullets[bIdx] = e.target.value;
-                            updateExperience(idx, { ...exp, bullets: newBullets });
-                          }}
-                          className="flex-1 p-2 bg-slate-950 border border-slate-700 rounded-lg text-white text-xs leading-relaxed"
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-slate-400 mb-1">Company</label>
+                        <input
+                          type="text"
+                          value={exp.company}
+                          onChange={(e) => updateExperience(idx, { ...exp, company: e.target.value })}
+                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                          id={`exp-company-${exp.id}`}
                         />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Position / Title</label>
+                        <input
+                          type="text"
+                          value={exp.position}
+                          onChange={(e) => updateExperience(idx, { ...exp, position: e.target.value })}
+                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                          id={`exp-position-${exp.id}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Location</label>
+                        <input
+                          type="text"
+                          value={exp.location}
+                          onChange={(e) => updateExperience(idx, { ...exp, location: e.target.value })}
+                          placeholder="e.g. San Francisco, CA or Remote"
+                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                          id={`exp-location-${exp.id}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Start Date (YYYY-MM)</label>
+                        <input
+                          type="text"
+                          value={exp.startDate}
+                          onChange={(e) => updateExperience(idx, { ...exp, startDate: e.target.value })}
+                          placeholder="2023-01"
+                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                          id={`exp-startdate-${exp.id}`}
+                        />
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-slate-400">End Date</label>
+                          <label className="inline-flex items-center gap-1 text-[11px] text-emerald-300 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={exp.current}
+                              onChange={(e) =>
+                                updateExperience(idx, {
+                                  ...exp,
+                                  current: e.target.checked,
+                                  endDate: e.target.checked ? 'Present' : exp.endDate === 'Present' ? '2025-01' : exp.endDate
+                                })
+                              }
+                              className="rounded border-slate-600 bg-slate-900 text-brand-500"
+                              id={`exp-current-${exp.id}`}
+                            />
+                            <span>Current Role</span>
+                          </label>
+                        </div>
+                        <input
+                          type="text"
+                          value={exp.current ? 'Present' : exp.endDate}
+                          disabled={exp.current}
+                          onChange={(e) => updateExperience(idx, { ...exp, endDate: e.target.value })}
+                          placeholder="2024-12 or Present"
+                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white disabled:opacity-50"
+                          id={`exp-enddate-${exp.id}`}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Dynamic Achievement Bullets with Add, Reorder & Delete */}
+                    <div id={`exp-bullets-${exp.id}`}>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-slate-400 font-medium">
+                          Achievement Bullets ({exp.bullets.length})
+                        </label>
                         <button
                           type="button"
                           onClick={() => {
-                            const newBullets = exp.bullets.filter((_, i) => i !== bIdx);
-                            updateExperience(idx, { ...exp, bullets: newBullets });
+                            addToLibrary({
+                              category: 'experience',
+                              title: `${exp.position} at ${exp.company}`,
+                              data: exp,
+                              tags: [exp.company]
+                            });
+                            setLibrarySavedId(exp.id);
+                            setTimeout(() => setLibrarySavedId(null), 2000);
                           }}
-                          className="text-slate-400 hover:text-rose-400"
+                          className="text-[11px] text-amber-400 hover:underline flex items-center space-x-1"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Bookmark className="w-3 h-3" />
+                          <span>{librarySavedId === exp.id ? 'Saved!' : 'Save to Content Library'}</span>
                         </button>
                       </div>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateExperience(idx, { ...exp, bullets: [...exp.bullets, 'Delivered measurable impact.'] })
-                      }
-                      className="text-[11px] text-brand-400 font-medium hover:underline"
-                    >
-                      + Add Bullet Point
-                    </button>
-                  </div>
+                      {exp.bullets.map((b, bIdx) => {
+                        const quality = analyzeBulletQuality(b);
+                        return (
+                          <div key={bIdx} className="space-y-1 mb-2.5">
+                            <div className="flex items-start space-x-2">
+                              <div className="flex flex-col space-y-0.5 pt-1">
+                                <button
+                                  type="button"
+                                  disabled={bIdx === 0}
+                                  onClick={() => setResume(moveExperienceBullet(resume, idx, bIdx, 'up'))}
+                                  className="p-0.5 text-slate-500 hover:text-white disabled:opacity-25"
+                                  title="Move Bullet Up"
+                                  id={`move-bullet-up-${exp.id}-${bIdx}`}
+                                >
+                                  <ChevronUp className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={bIdx === exp.bullets.length - 1}
+                                  onClick={() => setResume(moveExperienceBullet(resume, idx, bIdx, 'down'))}
+                                  className="p-0.5 text-slate-500 hover:text-white disabled:opacity-25"
+                                  title="Move Bullet Down"
+                                  id={`move-bullet-down-${exp.id}-${bIdx}`}
+                                >
+                                  <ChevronDown className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              <textarea
+                                rows={2}
+                                value={b}
+                                onChange={(e) => {
+                                  const newBullets = [...exp.bullets];
+                                  newBullets[bIdx] = e.target.value;
+                                  updateExperience(idx, { ...exp, bullets: newBullets });
+                                }}
+                                placeholder="Action verb + system/scope + quantified metric (e.g. Reduced API latency by 45%...)"
+                                className="flex-1 p-2 bg-slate-950 border border-slate-700 rounded-lg text-white text-xs leading-relaxed"
+                                id={`exp-bullet-input-${exp.id}-${bIdx}`}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setResume(removeExperienceBullet(resume, idx, bIdx))}
+                                className="p-1.5 text-slate-400 hover:text-rose-400"
+                                title="Delete Bullet"
+                                id={`remove-bullet-${exp.id}-${bIdx}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <div className="flex items-center space-x-2 pl-6 text-[10px]">
+                              <span className={quality.hasActionVerb ? 'text-emerald-400' : 'text-slate-500'}>
+                                {quality.hasActionVerb ? '✓ Action Verb' : 'Tip: Start with action verb'}
+                              </span>
+                              <span className="text-slate-700">•</span>
+                              <span className={quality.hasMetric ? 'text-emerald-400' : 'text-amber-400/80'}>
+                                {quality.hasMetric ? '✓ Quantified Metric' : 'Tip: Add metric (%, $, ms)'}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => setResume(addExperienceBullet(resume, idx))}
+                        className="text-[11px] text-brand-400 font-medium hover:underline"
+                        id={`add-bullet-btn-${exp.id}`}
+                      >
+                        + Add Bullet Point
+                      </button>
+                    </div>
 
-                  <div className="flex justify-end pt-1">
-                    <button
-                      type="button"
-                      onClick={() => removeExperience(idx)}
-                      className="text-xs text-rose-400 hover:underline flex items-center space-x-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete Position</span>
-                    </button>
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={() => removeExperience(idx)}
+                        className="text-xs text-rose-400 hover:underline flex items-center space-x-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete Position</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         );
@@ -968,19 +1124,33 @@ export const VisualEditor: React.FC = () => {
 
       case 'education':
         return (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
+          <div className="space-y-3" id="editor-education-panel">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] text-slate-400">
                 {resume.education.length} degree{resume.education.length === 1 ? '' : 's'}
               </span>
-              <button
-                type="button"
-                onClick={addEducation}
-                className="px-2.5 py-1 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg flex items-center space-x-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Degree</span>
-              </button>
+              <div className="flex items-center space-x-2">
+                {resume.education.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={sortEducationChronologically}
+                    className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg border border-slate-700 flex items-center space-x-1"
+                    id="editor-sort-education-btn"
+                  >
+                    <ArrowUpDown className="w-3.5 h-3.5 text-brand-400" />
+                    <span>Sort Newest First</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={addEducation}
+                  className="px-2.5 py-1 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg flex items-center space-x-1"
+                  id="editor-add-education-btn"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Degree</span>
+                </button>
+              </div>
             </div>
 
             {resume.education.length === 0 ? (
@@ -988,58 +1158,197 @@ export const VisualEditor: React.FC = () => {
                 No education entries yet. Empty sections are omitted from preview.
               </div>
             ) : (
-              resume.education.map((edu, idx) => (
-                <div key={edu.id} className="p-4 bg-slate-900/60 border border-slate-700/60 rounded-xl space-y-3 text-xs">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-slate-400 mb-1">Institution</label>
-                      <input
-                        type="text"
-                        value={edu.institution}
-                        onChange={(e) => updateEducation(idx, { ...edu, institution: e.target.value })}
-                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
-                      />
+              resume.education.map((edu, idx) => {
+                const dateCheck = validateDateRange(edu.startDate, edu.endDate, false);
+                const courseworkVal =
+                  courseworkDrafts[edu.id] !== undefined
+                    ? courseworkDrafts[edu.id]
+                    : (edu.relevantCoursework || []).join(', ');
+
+                return (
+                  <div
+                    key={edu.id}
+                    className="p-4 bg-slate-900/60 border border-slate-700/60 rounded-xl space-y-3 text-xs"
+                    id={`education-card-${edu.id}`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                      <div className="flex items-center space-x-2">
+                        <span className="font-semibold text-slate-200">
+                          Degree #{idx + 1}: {edu.institution || 'Institution'}
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 text-[10px] font-mono">
+                          <Calendar className="w-2.5 h-2.5 text-cyan-400" />
+                          {formatTimelineDate(edu.startDate) || '?'} – {formatTimelineDate(edu.endDate) || '?'}
+                        </span>
+                        {!dateCheck.isValid && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20 text-[10px]">
+                            <AlertCircle className="w-2.5 h-2.5" />
+                            {dateCheck.reason}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center space-x-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveEducation(idx, 'up')}
+                          className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                          title="Move Up"
+                        >
+                          <ChevronUp className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === resume.education.length - 1}
+                          onClick={() => moveEducation(idx, 'down')}
+                          className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                          title="Move Down"
+                        >
+                          <ChevronDown className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-slate-400 mb-1">Degree</label>
-                      <input
-                        type="text"
-                        value={edu.degree}
-                        onChange={(e) => updateEducation(idx, { ...edu, degree: e.target.value })}
-                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
-                      />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-slate-400 mb-1">Institution</label>
+                        <input
+                          type="text"
+                          value={edu.institution}
+                          onChange={(e) => updateEducation(idx, { ...edu, institution: e.target.value })}
+                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                          id={`edu-institution-${edu.id}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Degree</label>
+                        <input
+                          type="text"
+                          value={edu.degree}
+                          onChange={(e) => updateEducation(idx, { ...edu, degree: e.target.value })}
+                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                          id={`edu-degree-${edu.id}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Field of Study</label>
+                        <input
+                          type="text"
+                          value={edu.fieldOfStudy}
+                          onChange={(e) => updateEducation(idx, { ...edu, fieldOfStudy: e.target.value })}
+                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                          id={`edu-field-${edu.id}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Location</label>
+                        <input
+                          type="text"
+                          value={edu.location}
+                          onChange={(e) => updateEducation(idx, { ...edu, location: e.target.value })}
+                          placeholder="e.g. Berkeley, CA"
+                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                          id={`edu-location-${edu.id}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Start Date (YYYY-MM)</label>
+                        <input
+                          type="text"
+                          value={edu.startDate}
+                          onChange={(e) => updateEducation(idx, { ...edu, startDate: e.target.value })}
+                          placeholder="2019-08"
+                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                          id={`edu-startdate-${edu.id}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Graduation Date</label>
+                        <input
+                          type="text"
+                          value={edu.endDate}
+                          onChange={(e) => updateEducation(idx, { ...edu, endDate: e.target.value })}
+                          placeholder="2023-05"
+                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                          id={`edu-enddate-${edu.id}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">GPA</label>
+                        <input
+                          type="text"
+                          value={edu.gpa || ''}
+                          onChange={(e) => updateEducation(idx, { ...edu, gpa: e.target.value })}
+                          placeholder="e.g. 3.88/4.0"
+                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                          id={`edu-gpa-${edu.id}`}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-slate-400 mb-1">
+                          Relevant Coursework (comma-separated)
+                        </label>
+                        <input
+                          type="text"
+                          value={courseworkVal}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setCourseworkDrafts((prev) => ({ ...prev, [edu.id]: raw }));
+                            updateEducation(idx, { ...edu, relevantCoursework: tokenizeSkillInput(raw) });
+                          }}
+                          onBlur={() =>
+                            setCourseworkDrafts((prev) => {
+                              const next = { ...prev };
+                              delete next[edu.id];
+                              return next;
+                            })
+                          }
+                          placeholder="Data Structures, Algorithms, Operating Systems, Distributed Systems"
+                          className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                          id={`edu-coursework-input-${edu.id}`}
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-slate-400 mb-1">Field of Study</label>
-                      <input
-                        type="text"
-                        value={edu.fieldOfStudy}
-                        onChange={(e) => updateEducation(idx, { ...edu, fieldOfStudy: e.target.value })}
-                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-slate-400 mb-1">GPA</label>
-                      <input
-                        type="text"
-                        value={edu.gpa || ''}
-                        onChange={(e) => updateEducation(idx, { ...edu, gpa: e.target.value })}
-                        placeholder="e.g. 3.85/4.0"
-                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white"
-                      />
+
+                    {edu.relevantCoursework && edu.relevantCoursework.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {edu.relevantCoursework.map((course, cIdx) => (
+                          <span
+                            key={`${edu.id}-course-${cIdx}`}
+                            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 border border-slate-700 text-[11px]"
+                            id={`edu-coursework-pill-${edu.id}-${cIdx}`}
+                          >
+                            <span>{course}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextCourses = (edu.relevantCoursework || []).filter((_, i) => i !== cIdx);
+                                updateEducation(idx, { ...edu, relevantCoursework: nextCourses });
+                                setCourseworkDrafts((prev) => ({ ...prev, [edu.id]: nextCourses.join(', ') }));
+                              }}
+                              className="text-slate-400 hover:text-rose-400"
+                              aria-label={`Remove ${course}`}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => removeEducation(idx)}
+                        className="text-xs text-rose-400 hover:underline flex items-center space-x-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete Education</span>
+                      </button>
                     </div>
                   </div>
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => removeEducation(idx)}
-                      className="text-xs text-rose-400 hover:underline"
-                    >
-                      Delete Education
-                    </button>
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         );
