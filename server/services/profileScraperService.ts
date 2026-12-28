@@ -47,6 +47,15 @@ interface GitHubRepoResponse {
   pushed_at?: string;
 }
 
+interface CodeforcesUserResponse {
+  handle?: string;
+  firstName?: string;
+  lastName?: string;
+  rank?: string;
+  rating?: number;
+  maxRating?: number;
+}
+
 export class ProfileScraperService {
   /**
    * Validate and normalize an external profile URL while rejecting unsafe schemes
@@ -141,7 +150,7 @@ export class ProfileScraperService {
   }
 
   /**
-   * Checkpoint 28: Main profile intelligence dispatcher (GitHub + generic fallback)
+   * Checkpoint 28 & 29: Main profile intelligence dispatcher (GitHub, LeetCode, Codeforces, CodeChef, GFG)
    */
   public async extractProfile(url: string): Promise<ExtractedProfileData> {
     const parsed = this.normalizeProfileUrl(url);
@@ -150,6 +159,18 @@ export class ProfileScraperService {
     if (hostname === 'github.com' || hostname.endsWith('.github.com')) {
       return this.extractGitHub(parsed);
     }
+    if (hostname.includes('leetcode.com')) {
+      return this.extractLeetCode(parsed);
+    }
+    if (hostname.includes('codeforces.com')) {
+      return this.extractCodeforces(parsed);
+    }
+    if (hostname.includes('codechef.com')) {
+      return this.extractCodeChef(parsed);
+    }
+    if (hostname.includes('geeksforgeeks.org')) {
+      return this.extractGFG(parsed);
+    }
 
     return {
       platform: 'portfolio',
@@ -157,6 +178,108 @@ export class ProfileScraperService {
       skills: ['Web Development', 'Software Engineering'],
       projects: [],
       rawUrl: parsed.toString()
+    };
+  }
+
+  /**
+   * Map Codeforces API user payload cleanly without inventing unearned metrics
+   */
+  public mapCodeforcesDataToProfile(
+    handle: string,
+    rawUrl: string,
+    user: CodeforcesUserResponse | null
+  ): ExtractedProfileData {
+    const fullName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || handle : handle;
+    const stats: Record<string, string | number> = { handle };
+    if (user?.rank) stats.rank = user.rank;
+    if (typeof user?.rating === 'number') stats.rating = user.rating;
+    if (typeof user?.maxRating === 'number') stats.maxRating = user.maxRating;
+
+    return {
+      platform: 'codeforces',
+      username: handle,
+      fullName,
+      headline: user?.rank ? `Codeforces ${user.rank}` : 'Competitive Programmer (Codeforces)',
+      skills: ['Competitive Programming', 'Graph Theory', 'Dynamic Programming', 'Combinatorics', 'C++'],
+      projects: [],
+      stats,
+      rawUrl
+    };
+  }
+
+  private extractLeetCode(url: URL): ExtractedProfileData {
+    const pathParts = url.pathname.split('/').filter(Boolean);
+    const username = pathParts[0] === 'u' ? pathParts[1] : pathParts[0];
+    if (!username) {
+      throw new Error('Invalid LeetCode profile URL: missing handle');
+    }
+    return {
+      platform: 'leetcode',
+      username,
+      fullName: username,
+      headline: 'Algorithmic Problem Solving (LeetCode)',
+      skills: [
+        'Data Structures & Algorithms',
+        'Dynamic Programming',
+        'Trees & Graphs',
+        'Time & Space Complexity Optimization'
+      ],
+      projects: [],
+      stats: { platform: 'LeetCode', handle: username },
+      rawUrl: url.toString()
+    };
+  }
+
+  private async extractCodeforces(url: URL): Promise<ExtractedProfileData> {
+    const pathParts = url.pathname.split('/').filter(Boolean);
+    const handle = pathParts[pathParts.length - 1] || '';
+    if (!handle || handle === 'profile') {
+      throw new Error('Invalid Codeforces profile URL: missing handle');
+    }
+
+    try {
+      const res = await fetch(`https://codeforces.com/api/user.info?handles=${encodeURIComponent(handle)}`);
+      const payload = res.ok ? ((await res.json()) as { status?: string; result?: CodeforcesUserResponse[] }) : null;
+      const user = payload?.status === 'OK' ? payload.result?.[0] ?? null : null;
+      return this.mapCodeforcesDataToProfile(handle, url.toString(), user);
+    } catch {
+      return this.mapCodeforcesDataToProfile(handle, url.toString(), null);
+    }
+  }
+
+  private extractCodeChef(url: URL): ExtractedProfileData {
+    const pathParts = url.pathname.split('/').filter(Boolean);
+    const username = pathParts[0] === 'users' ? pathParts[1] : pathParts[pathParts.length - 1];
+    if (!username) {
+      throw new Error('Invalid CodeChef profile URL: missing handle');
+    }
+    return {
+      platform: 'codechef',
+      username,
+      fullName: username,
+      headline: 'Competitive Programmer (CodeChef)',
+      skills: ['Algorithms', 'Data Structures', 'Competitive Programming', 'C++', 'Python'],
+      projects: [],
+      stats: { platform: 'CodeChef', handle: username },
+      rawUrl: url.toString()
+    };
+  }
+
+  private extractGFG(url: URL): ExtractedProfileData {
+    const pathParts = url.pathname.split('/').filter(Boolean);
+    const username = pathParts[0] === 'user' ? pathParts[1] : pathParts[pathParts.length - 1];
+    if (!username) {
+      throw new Error('Invalid GeeksforGeeks profile URL: missing handle');
+    }
+    return {
+      platform: 'gfg',
+      username,
+      fullName: username,
+      headline: 'CS Fundamentals & DSA (GeeksforGeeks)',
+      skills: ['Data Structures', 'Algorithms', 'Computer Science Fundamentals', 'Problem Solving'],
+      projects: [],
+      stats: { platform: 'GeeksforGeeks', handle: username },
+      rawUrl: url.toString()
     };
   }
 
