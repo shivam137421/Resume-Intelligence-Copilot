@@ -21,9 +21,12 @@ import {
   X,
   FileCheck,
   ChevronDown,
-  LogOut
+  LogOut,
+  Copy,
+  Trash2
 } from 'lucide-react';
 import { WorkspaceTab, ResumeData, ResumeVersion, HeaderData, SyncStatus } from '../../types/resume';
+import { compareResumeVersions } from '../../utils/defaultResume';
 import { useAuth } from '../../context/AuthContext';
 import { AuthModal } from '../auth/AuthModal';
 import { ProfileSettingsModal } from '../profile/ProfileSettingsModal';
@@ -33,8 +36,10 @@ export interface NavbarProps {
   setActiveTab: (tab: WorkspaceTab) => void;
   resume: ResumeData;
   versions: ResumeVersion[];
-  onCreateVersion: (versionName: string) => void;
+  onCreateVersion: (versionName: string, targetRole?: string, targetCompany?: string) => void;
   onRestoreVersion: (versionId: string) => void;
+  onDuplicateVersion?: (versionId: string) => void;
+  onDeleteVersion?: (versionId: string) => void;
   isSaving: boolean;
   syncStatus?: SyncStatus;
   lastSavedAt?: string | null;
@@ -52,6 +57,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   versions,
   onCreateVersion,
   onRestoreVersion,
+  onDuplicateVersion,
+  onDeleteVersion,
   isSaving,
   syncStatus = 'saved',
   lastSavedAt,
@@ -63,7 +70,11 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const { user, isSupabaseConnected, logout } = useAuth();
   const [showVersionMenu, setShowVersionMenu] = useState(false);
+  const [showVersionModal, setShowVersionModal] = useState(false);
+  const [compareVersionId, setCompareVersionId] = useState<string | null>(null);
   const [newVersionName, setNewVersionName] = useState('');
+  const [newTargetCompany, setNewTargetCompany] = useState('');
+  const [newTargetRole, setNewTargetRole] = useState('');
   const [showExportModal, setShowExportModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -99,11 +110,16 @@ export const Navbar: React.FC<NavbarProps> = ({
   const handleCreateVersionSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (newVersionName.trim()) {
-      onCreateVersion(newVersionName.trim());
+      onCreateVersion(newVersionName.trim(), newTargetRole.trim() || undefined, newTargetCompany.trim() || undefined);
       setNewVersionName('');
+      setNewTargetCompany('');
+      setNewTargetRole('');
       setShowVersionMenu(false);
     }
   };
+
+  const comparedVersion = compareVersionId ? versions.find((v) => v.id === compareVersionId) : null;
+  const versionComparison = comparedVersion ? compareResumeVersions(resume, comparedVersion) : null;
 
   return (
     <>
@@ -191,47 +207,107 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                     {/* Other Available Versions */}
                     {versions.map((v) => {
-                      const isCurrent = v.resumeData.id === resume.id || v.versionName === resume.title;
+                      const isCurrent = v.versionName === resume.title && v.resumeData.title === resume.title;
                       if (isCurrent) return null;
                       return (
-                        <button
+                        <div
                           key={v.id}
-                          type="button"
-                          onClick={() => {
-                            onRestoreVersion(v.id);
-                            setShowVersionMenu(false);
-                          }}
-                          className="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-slate-800/90 text-slate-300 border border-slate-800 hover:border-slate-700 flex items-center justify-between transition-all group"
+                          className="w-full px-3 py-2 text-xs rounded-lg hover:bg-slate-800/90 text-slate-300 border border-slate-800 hover:border-slate-700 flex items-center justify-between gap-2 transition-all group"
                         >
-                          <div className="min-w-0 pr-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onRestoreVersion(v.id);
+                              setShowVersionMenu(false);
+                            }}
+                            className="min-w-0 flex-1 text-left"
+                          >
                             <span className="truncate font-medium block text-slate-200 group-hover:text-brand-300 transition-colors">
                               {v.versionName}
                             </span>
                             <div className="text-[10px] text-slate-500 flex items-center gap-1.5 mt-0.5">
                               <Clock className="w-3 h-3 text-slate-500" />
                               <span>{new Date(v.createdAt).toLocaleDateString()}</span>
-                              {v.targetCompany && (
-                                <span className="text-slate-400">· {v.targetCompany}</span>
-                              )}
+                              {v.targetCompany && <span className="text-slate-400">· {v.targetCompany}</span>}
                             </div>
+                          </button>
+                          <div className="flex items-center space-x-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCompareVersionId(v.id);
+                                setShowVersionModal(true);
+                                setShowVersionMenu(false);
+                              }}
+                              className="p-1 rounded text-slate-400 hover:text-indigo-300 hover:bg-slate-700/70"
+                              title="Compare with active resume"
+                            >
+                              <GitCompare className="w-3 h-3" />
+                            </button>
+                            {onDuplicateVersion && (
+                              <button
+                                type="button"
+                                onClick={() => onDuplicateVersion(v.id)}
+                                className="p-1 rounded text-slate-400 hover:text-brand-300 hover:bg-slate-700/70"
+                                title="Duplicate version"
+                              >
+                                <Copy className="w-3 h-3" />
+                              </button>
+                            )}
+                            {onDeleteVersion && versions.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => onDeleteVersion(v.id)}
+                                className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-slate-700/70"
+                                title="Delete version"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
                           </div>
-                          <span className="text-[11px] text-brand-400 font-medium opacity-0 group-hover:opacity-100 transition-opacity">
-                            Switch →
-                          </span>
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
 
                   {/* Create New Version Snapshot Form */}
-                  <form onSubmit={handleCreateVersionSubmit} className="mt-3 pt-2.5 border-t border-slate-800">
-                    <label className="block text-[11px] font-medium text-slate-400 mb-1.5">
-                      Snapshot Current Resume as New Version:
-                    </label>
+                  <form onSubmit={handleCreateVersionSubmit} className="mt-3 pt-2.5 border-t border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="block text-[11px] font-medium text-slate-400">
+                        Snapshot New Company Version:
+                      </label>
+                      <button
+                        type="button"
+                        id="navbar-open-version-manager-btn"
+                        onClick={() => {
+                          setShowVersionModal(true);
+                          setShowVersionMenu(false);
+                        }}
+                        className="text-[11px] text-brand-400 hover:underline font-medium"
+                      >
+                        Compare & Manage
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Company (e.g. Google)"
+                        value={newTargetCompany}
+                        onChange={(e) => setNewTargetCompany(e.target.value)}
+                        className="px-2 py-1 text-[11px] bg-slate-950 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Role (e.g. Backend)"
+                        value={newTargetRole}
+                        onChange={(e) => setNewTargetRole(e.target.value)}
+                        className="px-2 py-1 text-[11px] bg-slate-950 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
+                      />
+                    </div>
                     <div className="flex space-x-1.5">
                       <input
                         type="text"
-                        placeholder="e.g., Staff AI Infra (Google)"
+                        placeholder="Version name (e.g. Google Backend)"
                         value={newVersionName}
                         onChange={(e) => setNewVersionName(e.target.value)}
                         className="w-full px-2.5 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500"
@@ -480,6 +556,145 @@ export const Navbar: React.FC<NavbarProps> = ({
                 Close
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Targeted Resume Version Manager & Comparison */}
+      {showVersionModal && (
+        <div
+          id="version-manager-modal"
+          className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+        >
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <h3 className="text-base font-semibold text-white flex items-center gap-2">
+                <Layers className="w-4 h-4 text-brand-400" />
+                Targeted Resume Version Manager ({versions.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowVersionModal(false)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="max-h-60 overflow-y-auto space-y-2 custom-scrollbar pr-1">
+              {versions.map((v) => (
+                <div
+                  key={v.id}
+                  id={`version-row-${v.id}`}
+                  className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-white flex items-center gap-2">
+                      <span>{v.versionName}</span>
+                      {v.score && (
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+                          {v.score}% Match
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      {[v.targetCompany, v.targetRole, new Date(v.createdAt).toLocaleDateString()]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </div>
+                  </div>
+                  <div className="flex items-center space-x-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setCompareVersionId(v.id)}
+                      className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700"
+                    >
+                      Compare
+                    </button>
+                    {onDuplicateVersion && (
+                      <button
+                        type="button"
+                        onClick={() => onDuplicateVersion(v.id)}
+                        className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                      >
+                        Duplicate
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRestoreVersion(v.id);
+                        setShowVersionModal(false);
+                      }}
+                      className="px-2.5 py-1 rounded bg-brand-600 hover:bg-brand-500 text-white font-semibold"
+                    >
+                      Restore
+                    </button>
+                    {onDeleteVersion && versions.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteVersion(v.id)}
+                        className="p-1 rounded text-slate-400 hover:text-rose-400"
+                        title="Delete Version"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {versionComparison && (
+              <div
+                id="version-comparison-panel"
+                className="p-4 rounded-xl bg-slate-950 border border-indigo-500/30 space-y-2 text-xs"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-indigo-300 flex items-center gap-1.5">
+                    <GitCompare className="w-3.5 h-3.5" />
+                    Comparing "{resume.title}" vs "{versionComparison.versionName}"
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onRestoreVersion(versionComparison.versionId);
+                      setShowVersionModal(false);
+                    }}
+                    className="text-[11px] text-brand-400 hover:underline font-medium"
+                  >
+                    Restore Selected →
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] pt-1">
+                  <div className="p-2 rounded bg-slate-900 border border-slate-800">
+                    <span className="text-slate-400 block">Title Diff</span>
+                    <span className="text-white font-semibold">
+                      {versionComparison.titleChanged ? 'Different' : 'Identical'}
+                    </span>
+                  </div>
+                  <div className="p-2 rounded bg-slate-900 border border-slate-800">
+                    <span className="text-slate-400 block">Summary</span>
+                    <span className="text-white font-semibold">
+                      {versionComparison.summaryChanged ? 'Modified' : 'Unchanged'}
+                    </span>
+                  </div>
+                  <div className="p-2 rounded bg-slate-900 border border-slate-800">
+                    <span className="text-slate-400 block">Skills in Version</span>
+                    <span className="text-emerald-300 font-semibold">
+                      +{versionComparison.skillsOnlyInVersion.length} unique
+                    </span>
+                  </div>
+                  <div className="p-2 rounded bg-slate-900 border border-slate-800">
+                    <span className="text-slate-400 block">Roles / Projects Delta</span>
+                    <span className="text-white font-semibold">
+                      {versionComparison.experienceDelta >= 0 ? `+${versionComparison.experienceDelta}` : versionComparison.experienceDelta} /{' '}
+                      {versionComparison.projectDelta >= 0 ? `+${versionComparison.projectDelta}` : versionComparison.projectDelta}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

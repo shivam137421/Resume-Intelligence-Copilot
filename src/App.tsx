@@ -56,6 +56,8 @@ function WorkspaceContent() {
     versions,
     createVersion,
     restoreVersion,
+    duplicateVersion,
+    deleteVersion,
     createNewResume,
     isSaving,
     syncStatus,
@@ -118,8 +120,8 @@ function WorkspaceContent() {
   };
 
   // Create and snapshot a new resume version
-  const handleCreateVersion = (versionName: string) => {
-    createVersion(versionName);
+  const handleCreateVersion = (versionName: string, targetRole?: string, targetCompany?: string) => {
+    createVersion(versionName, targetRole, targetCompany);
     showToast(`Created version: "${versionName}"`);
   };
 
@@ -130,6 +132,16 @@ function WorkspaceContent() {
       restoreVersion(versionId);
       showToast(`Switched active resume to: "${target.versionName}"`);
     }
+  };
+
+  const handleDuplicateVersion = (versionId: string) => {
+    duplicateVersion(versionId);
+    showToast('Duplicated resume version snapshot');
+  };
+
+  const handleDeleteVersion = (versionId: string) => {
+    deleteVersion(versionId);
+    showToast('Deleted resume version');
   };
 
   // Create new resume from scratch or professional template
@@ -197,6 +209,8 @@ function WorkspaceContent() {
         versions={versions}
         onCreateVersion={handleCreateVersion}
         onRestoreVersion={handleRestoreVersion}
+        onDuplicateVersion={handleDuplicateVersion}
+        onDeleteVersion={handleDeleteVersion}
         isSaving={isSaving}
         syncStatus={syncStatus}
         lastSavedAt={lastSavedAt}

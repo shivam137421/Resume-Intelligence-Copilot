@@ -1613,3 +1613,48 @@ ${renderableSections.map(renderSectionLatex).filter(Boolean).join('\n\n')}
 \\end{document}
 `;
 };
+
+export interface VersionComparisonSummary {
+  versionId: string;
+  versionName: string;
+  targetCompany?: string;
+  targetRole?: string;
+  titleChanged: boolean;
+  summaryChanged: boolean;
+  skillsOnlyInVersion: string[];
+  skillsOnlyInCurrent: string[];
+  experienceDelta: number;
+  projectDelta: number;
+}
+
+/**
+ * Compares the current active workspace resume against a saved ResumeVersion snapshot.
+ */
+export const compareResumeVersions = (
+  currentResume: ResumeData,
+  version: ResumeVersion
+): VersionComparisonSummary => {
+  const versionData = version.resumeData;
+  const currentSkills = new Set(
+    currentResume.skills.flatMap((cat) => cat.skills.map((s) => s.trim())).filter(Boolean)
+  );
+  const versionSkills = new Set(
+    versionData.skills.flatMap((cat) => cat.skills.map((s) => s.trim())).filter(Boolean)
+  );
+
+  const skillsOnlyInVersion = Array.from(versionSkills).filter((s) => !currentSkills.has(s));
+  const skillsOnlyInCurrent = Array.from(currentSkills).filter((s) => !versionSkills.has(s));
+
+  return {
+    versionId: version.id,
+    versionName: version.versionName,
+    targetCompany: version.targetCompany,
+    targetRole: version.targetRole,
+    titleChanged: currentResume.title !== versionData.title,
+    summaryChanged: currentResume.summary.trim() !== versionData.summary.trim(),
+    skillsOnlyInVersion,
+    skillsOnlyInCurrent,
+    experienceDelta: versionData.experience.length - currentResume.experience.length,
+    projectDelta: versionData.projects.length - currentResume.projects.length
+  };
+};

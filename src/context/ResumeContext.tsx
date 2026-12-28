@@ -66,6 +66,7 @@ export interface ResumeContextType {
   versions: ResumeVersion[];
   createVersion: (versionName: string, targetRole?: string, targetCompany?: string) => void;
   restoreVersion: (versionId: string) => void;
+  duplicateVersion: (versionId: string) => void;
   deleteVersion: (versionId: string) => void;
   activeJd: JobDescription | null;
   setActiveJd: (jd: JobDescription | null) => void;
@@ -471,13 +472,16 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Version Control
   const createVersion = useCallback((versionName: string, targetRole?: string, targetCompany?: string) => {
+    const cleanName = versionName.trim() || 'Untitled Version';
+    const snapshot = deepCloneResume(resume);
+    snapshot.title = cleanName;
     const newVer: ResumeVersion = {
-      id: `ver-${Date.now()}`,
+      id: `ver-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       resumeId: resume.id,
-      versionName: versionName.trim() || 'Untitled Version',
-      targetRole,
-      targetCompany,
-      resumeData: deepCloneResume(resume),
+      versionName: cleanName,
+      targetRole: targetRole?.trim() || undefined,
+      targetCompany: targetCompany?.trim() || undefined,
+      resumeData: snapshot,
       score: scoreReport?.overallScore || 88,
       createdAt: new Date().toISOString()
     };
@@ -494,6 +498,25 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setResume(deepCloneResume(target.resumeData));
     }
   }, [versions, setResume]);
+
+  const duplicateVersion = useCallback((versionId: string) => {
+    const source = versions.find(v => v.id === versionId);
+    if (!source) return;
+    const copyName = `${source.versionName} (Copy)`;
+    const clonedData = deepCloneResume(source.resumeData);
+    clonedData.title = copyName;
+    const duplicated: ResumeVersion = {
+      ...source,
+      id: `ver-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      versionName: copyName,
+      resumeData: clonedData,
+      createdAt: new Date().toISOString()
+    };
+    const updated = [duplicated, ...versions];
+    setVersions(updated);
+    safeLocalStorage.setItem('ai_resume_versions', JSON.stringify(updated));
+    void upsertVersionToCloud(duplicated);
+  }, [versions]);
 
   const deleteVersion = useCallback((versionId: string) => {
     const updated = versions.filter(v => v.id !== versionId);
@@ -642,6 +665,7 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         versions,
         createVersion,
         restoreVersion,
+        duplicateVersion,
         deleteVersion,
         activeJd,
         setActiveJd,
