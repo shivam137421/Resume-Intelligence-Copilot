@@ -1,12 +1,15 @@
 import pdfParse from 'pdf-parse';
 import mammoth from 'mammoth';
 import type { ResumeData, SkillCategory, ExperienceItem, EducationItem } from '../../src/types/resume.js';
+import { aiService } from './aiService.js';
 
 export interface ExtractedDocument {
   text: string;
   metadata?: {
     pageCount?: number;
     fileType?: string;
+    usedFallback?: boolean;
+    notice?: string;
   };
 }
 
@@ -65,6 +68,27 @@ export class ParserService {
       text: buffer.toString('utf-8'),
       metadata: {
         fileType: 'txt'
+      }
+    };
+  }
+
+  /**
+   * Checkpoint 27: Extract text from PNG / JPG / JPEG / WebP screenshot via Gemini Vision OCR
+   */
+  public async extractFromImage(buffer: Buffer, mimeType: string): Promise<ExtractedDocument> {
+    if (!buffer || buffer.length === 0) {
+      throw new Error('Uploaded image file is empty');
+    }
+    const normalizedMime = mimeType && mimeType.startsWith('image/') ? mimeType : 'image/png';
+    const base64Data = buffer.toString('base64');
+    const ocrResult = await aiService.extractTextFromImageBase64(base64Data, normalizedMime);
+
+    return {
+      text: ocrResult.text,
+      metadata: {
+        fileType: normalizedMime.split('/')[1] || 'image',
+        usedFallback: ocrResult.usedFallback,
+        notice: ocrResult.notice
       }
     };
   }

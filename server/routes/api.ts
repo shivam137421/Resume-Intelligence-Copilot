@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import multer from 'multer';
 import { parserService } from '../services/parserService';
+import { aiService } from '../services/aiService';
 
 const router = Router();
 const upload = multer({ limits: { fileSize: 15 * 1024 * 1024 } }); // 15MB limit
@@ -14,7 +15,8 @@ router.get('/status', (req: Request, res: Response) => {
   res.json({
     status: 'online',
     product: 'ResumeSync (Resume Intelligence Copilot)',
-    checkpoint: '07 - Database PostgreSQL Schema & Row Level Security',
+    aiConfigured: aiService.isConfigured(),
+    checkpoint: '27 - Image & Screenshot OCR Vision Processing',
     timestamp: new Date().toISOString()
   });
 });
@@ -111,7 +113,7 @@ router.post('/extract', upload.single('file'), async (req: Request, res: Respons
       return;
     }
 
-    const { originalname, buffer } = req.file;
+    const { originalname, buffer, mimetype } = req.file;
     const lowerName = originalname.toLowerCase();
     let extractedText = '';
     let metadata: Record<string, unknown> | undefined;
@@ -124,17 +126,37 @@ router.post('/extract', upload.single('file'), async (req: Request, res: Respons
       const parsed = await parserService.extractFromDocx(buffer);
       extractedText = parsed.text;
       metadata = parsed.metadata;
+    } else if (
+      lowerName.endsWith('.png') ||
+      lowerName.endsWith('.jpg') ||
+      lowerName.endsWith('.jpeg') ||
+      lowerName.endsWith('.webp') ||
+      mimetype.startsWith('image/')
+    ) {
+      const resolvedMime =
+        mimetype && mimetype.startsWith('image/')
+          ? mimetype
+          : lowerName.endsWith('.webp')
+          ? 'image/webp'
+          : lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')
+          ? 'image/jpeg'
+          : 'image/png';
+      const parsed = await parserService.extractFromImage(buffer, resolvedMime);
+      extractedText = parsed.text;
+      metadata = parsed.metadata;
     } else if (lowerName.endsWith('.txt') || lowerName.endsWith('.md')) {
       const parsed = parserService.extractFromText(buffer);
       extractedText = parsed.text;
       metadata = parsed.metadata;
     } else {
-      res.status(415).json({ error: 'Unsupported document format. Upload a PDF, DOCX, or TXT file.' });
+      res.status(415).json({ error: 'Unsupported file format. Upload PDF, DOCX, TXT, PNG, JPG, or WebP.' });
       return;
     }
 
     const cleanedText = parserService.cleanText(extractedText);
-    const parsedData = parserService.heuristicParseResume(cleanedText);
+    const parsedData = await aiService.parseResumeTextWithAI(cleanedText, (txt) =>
+      parserService.heuristicParseResume(txt)
+    );
 
     res.json({
       success: true,

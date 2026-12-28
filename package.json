@@ -29,6 +29,7 @@
     "test:custom-sections": "tsx server/test-checkpoint-24.ts",
     "test:versions": "tsx server/test-checkpoint-25.ts",
     "test:parser": "tsx server/test-checkpoint-26.ts",
+    "test:ocr": "tsx server/test-checkpoint-27.ts",
     "preview": "vite preview",
     "start": "tsx server/index.ts"
   },
