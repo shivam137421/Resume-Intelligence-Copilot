@@ -35,6 +35,7 @@
     "test:wizard": "tsx server/test-checkpoint-30.ts",
     "test:copilot": "tsx server/test-checkpoint-31.ts",
     "test:advisor": "tsx server/test-checkpoint-32.ts",
+    "test:jd": "tsx server/test-checkpoint-33.ts",
     "preview": "vite preview",
     "start": "tsx server/index.ts"
   },

@@ -8,6 +8,16 @@ export interface CopilotChatResponse {
   suggestedActions?: ChatSuggestedAction[];
 }
 
+export interface ExtractedJdAnalysis {
+  title: string;
+  seniority: string;
+  requiredSkills: string[];
+  preferredSkills: string[];
+  responsibilities: string[];
+  keyTerms: string[];
+  educationRequirements?: string;
+}
+
 export interface ImageOcrResult {
   text: string;
   usedFallback: boolean;
@@ -289,6 +299,121 @@ ${rawText}`
       return 'Strong engineering bullets lead with an active verb (e.g., Architected, Engineered, Reduced) followed by technical context and quantified impact (%, latency ms, throughput, or revenue).';
     }
     return 'For top ATS pass rates, keep single-column formatting, validate all GitHub/Portfolio URLs, group skills into clear categories, and tailor keywords to the target job description.';
+  }
+
+  /**
+   * Checkpoint 33: Job Description Intelligence & Requirement Extractor
+   */
+  public async analyzeJd(jdText: string): Promise<ExtractedJdAnalysis> {
+    const cleanJd = (jdText || '').trim();
+    if (!cleanJd) {
+      throw new Error('Job description text cannot be empty');
+    }
+
+    if (this.isConfigured() && this.ai) {
+      try {
+        const model = this.ai.getGenerativeModel({ model: 'gemini-2.5-flash' });
+        const result = await model.generateContent(
+          `Analyze this Job Description strictly and return JSON only:
+{
+  "title": "Extracted Role Title",
+  "seniority": "Staff | Senior | Mid-Level | Entry-Level",
+  "requiredSkills": ["exact skills explicitly stated as required"],
+  "preferredSkills": ["nice-to-have skills explicitly stated"],
+  "responsibilities": ["concise responsibility bullets"],
+  "keyTerms": ["domain keywords"],
+  "educationRequirements": "degree requirement if mentioned or empty string"
+}
+Job Description:
+${cleanJd}`
+        );
+        const raw = result.response.text() || '';
+        const jsonMatch = raw.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]) as Partial<ExtractedJdAnalysis>;
+          return {
+            title: parsed.title || 'Target Role',
+            seniority: parsed.seniority || 'Mid-Level',
+            requiredSkills: Array.isArray(parsed.requiredSkills) ? parsed.requiredSkills : [],
+            preferredSkills: Array.isArray(parsed.preferredSkills) ? parsed.preferredSkills : [],
+            responsibilities: Array.isArray(parsed.responsibilities) ? parsed.responsibilities : [],
+            keyTerms: Array.isArray(parsed.keyTerms) ? parsed.keyTerms : [],
+            educationRequirements: parsed.educationRequirements || undefined
+          };
+        }
+      } catch (err) {
+        console.error('Gemini JD analysis failed, falling back to deterministic extractor:', err);
+      }
+    }
+
+    // Deterministic keyword & requirement extractor
+    const lower = cleanJd.toLowerCase();
+    const skillCatalog = [
+      'TypeScript',
+      'JavaScript',
+      'React',
+      'Next.js',
+      'Node.js',
+      'Express',
+      'Python',
+      'Go',
+      'Rust',
+      'Java',
+      'C++',
+      'PostgreSQL',
+      'MySQL',
+      'Supabase',
+      'MongoDB',
+      'Redis',
+      'Docker',
+      'Kubernetes',
+      'AWS',
+      'GCP',
+      'Terraform',
+      'GraphQL',
+      'REST API',
+      'Microservices',
+      'CI/CD',
+      'Tailwind CSS',
+      'System Design',
+      'Distributed Systems'
+    ];
+    const matchedSkills = skillCatalog.filter((skill) => lower.includes(skill.toLowerCase()));
+
+    const lines = cleanJd.split('\n').map((l) => l.trim()).filter(Boolean);
+    const titleCandidate =
+      lines.find((l) => /engineer|developer|architect|lead|manager|scientist/i.test(l) && l.length <= 80) ||
+      'Software Engineer';
+
+    const seniority = /staff|principal|l6|l7/i.test(lower)
+      ? 'Staff / Principal'
+      : /senior|sr\.|lead|5\+\s*years/i.test(lower)
+      ? 'Senior'
+      : /junior|entry|new grad|0-2\s*years|intern/i.test(lower)
+      ? 'Entry-Level'
+      : 'Mid-Level';
+
+    const responsibilityLines = lines
+      .filter((l) => /^[-*•]\s+/.test(l) || /^(design|build|architect|develop|lead|optimize|maintain|collaborate)/i.test(l))
+      .map((l) => l.replace(/^[-*•]\s+/, '').trim())
+      .filter(Boolean)
+      .slice(0, 6);
+
+    const eduLine = lines.find((l) => /bachelor|master|b\.?s\.?|m\.?s\.?|computer science|degree/i.test(l));
+
+    const splitIdx = Math.max(1, Math.ceil(matchedSkills.length * 0.7));
+    return {
+      title: titleCandidate.replace(/^(role|position|title)\s*:\s*/i, '').trim(),
+      seniority,
+      requiredSkills: matchedSkills.slice(0, splitIdx),
+      preferredSkills: matchedSkills.slice(splitIdx),
+      responsibilities:
+        responsibilityLines.length > 0
+          ? responsibilityLines
+          : ['Design and ship scalable full-stack software systems with strong test coverage.'],
+      keyTerms: matchedSkills,
+      educationRequirements: eduLine || undefined
+    };
   }
 }
 

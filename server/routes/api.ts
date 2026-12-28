@@ -242,4 +242,26 @@ router.post('/ai/faq', async (req: Request, res: Response): Promise<void> => {
   }
 });
 
+/**
+ * Checkpoint 33: Job Description Intelligence & Requirement Extractor
+ */
+router.post('/ai/jd-analyze', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { jdText } = req.body as { jdText?: string };
+    if (!jdText || !jdText.trim()) {
+      res.status(400).json({ error: 'Missing jdText parameter' });
+      return;
+    }
+
+    const extracted = await aiService.analyzeJd(jdText);
+    res.json({
+      success: true,
+      extracted
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'JD analysis failed';
+    res.status(500).json({ error: message });
+  }
+});
+
 export default router;

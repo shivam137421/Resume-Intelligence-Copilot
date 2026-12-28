@@ -17,6 +17,11 @@ export interface CopilotChatClientResponse {
   suggestedActions?: ChatSuggestedAction[];
 }
 
+export interface AnalyzeJdClientResponse {
+  success?: boolean;
+  extracted: NonNullable<JobDescription['extractedRequirements']> & { title?: string };
+}
+
 export interface ImportedProfilePayload {
   platform: string;
   username?: string;
@@ -101,7 +106,7 @@ export const apiClient = {
     return parseJson(res);
   },
 
-  async analyzeJd(jdText: string): Promise<JobDescription> {
+  async analyzeJd(jdText: string): Promise<AnalyzeJdClientResponse> {
     const res = await fetch(`${API_BASE}/ai/jd-analyze`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
