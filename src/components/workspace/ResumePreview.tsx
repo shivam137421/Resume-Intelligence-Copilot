@@ -17,7 +17,7 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { useResume } from '../../context/ResumeContext';
-import { ResumeTemplateId, ResumeSectionConfig, SocialLink } from '../../types/resume';
+import { ResumeTemplateId, ResumeSectionConfig, SocialLink, ResumeStyling } from '../../types/resume';
 import {
   RESUME_TEMPLATES,
   getOrderedRenderableSections,
@@ -132,13 +132,20 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
   const activeTemplateMeta =
     templates.find((t) => t.id === resume.templateId) || templates[0];
 
-  const handleColorChange = (color: string) => {
+  const updateStyling = (patch: Partial<ResumeStyling>) => {
     setResume({
       ...resume,
-      styling: { ...resume.styling, primaryColor: color },
+      styling: { ...resume.styling, ...patch },
       updatedAt: new Date().toISOString()
     });
   };
+
+  const handleColorChange = (color: string) => {
+    updateStyling({ primaryColor: color });
+  };
+
+  const fontSizePx =
+    resume.styling?.fontSize === 'sm' ? '11px' : resume.styling?.fontSize === 'lg' ? '13.5px' : '12px';
 
   // Dynamically compute ordered & non-empty enabled sections
   const renderableSections = getOrderedRenderableSections(resume);
@@ -501,19 +508,29 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
           </div>
 
           {/* Accent Color Palette */}
-          <div className="flex items-center space-x-1.5 bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-800">
+          <div className="flex items-center space-x-1.5 bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-800" id="styling-accent-palette">
             <Palette className="w-3.5 h-3.5 text-slate-400" />
             {['#0c8ee9', '#10b981', '#6366f1', '#f59e0b', '#0f172a', '#e11d48'].map((color) => (
               <button
                 key={color}
                 type="button"
+                id={`styling-color-${color.replace('#', '')}`}
                 onClick={() => handleColorChange(color)}
                 className={`w-4 h-4 rounded-full transition-transform ${
                   resume.styling?.primaryColor === color ? 'ring-2 ring-white scale-110' : 'hover:scale-105'
                 }`}
                 style={{ backgroundColor: color }}
+                title={`Set accent color ${color}`}
               />
             ))}
+            <input
+              type="color"
+              id="styling-color-custom"
+              value={resume.styling?.primaryColor || '#0c8ee9'}
+              onChange={(e) => handleColorChange(e.target.value)}
+              className="w-4 h-4 rounded cursor-pointer bg-transparent border-0 p-0"
+              title="Custom Accent Color"
+            />
           </div>
 
           {/* Zoom Control */}
@@ -556,6 +573,92 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
         </div>
       </div>
 
+      {/* Typography, Spacing & Document Styling Customization Bar */}
+      <div
+        id="preview-styling-toolbar"
+        className="no-print flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 bg-slate-900/80 border border-slate-800 rounded-xl text-xs"
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Font Family Selector */}
+          <div className="flex items-center space-x-1.5">
+            <span className="text-[11px] font-medium text-slate-400">Typography:</span>
+            {([
+              { id: 'sans', label: 'Sans (Inter)' },
+              { id: 'serif', label: 'Serif (Merriweather)' },
+              { id: 'mono', label: 'Mono (JetBrains)' }
+            ] as const).map((font) => (
+              <button
+                key={font.id}
+                type="button"
+                id={`styling-font-${font.id}`}
+                onClick={() => updateStyling({ fontFamily: font.id })}
+                className={`px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                  (resume.styling?.fontFamily || 'sans') === font.id
+                    ? 'bg-indigo-600 text-white shadow'
+                    : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {font.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Font Size Switcher */}
+          <div className="flex items-center space-x-1.5 border-l border-slate-800 pl-3">
+            <span className="text-[11px] font-medium text-slate-400">Size:</span>
+            {(['sm', 'md', 'lg'] as const).map((sz) => (
+              <button
+                key={sz}
+                type="button"
+                id={`styling-font-size-${sz}`}
+                onClick={() => updateStyling({ fontSize: sz })}
+                className={`px-2 py-1 rounded-lg text-[11px] font-semibold uppercase transition-colors ${
+                  (resume.styling?.fontSize || 'md') === sz
+                    ? 'bg-brand-600 text-white shadow'
+                    : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {sz}
+              </button>
+            ))}
+          </div>
+
+          {/* Page Margins Switcher */}
+          <div className="flex items-center space-x-1.5 border-l border-slate-800 pl-3">
+            <span className="text-[11px] font-medium text-slate-400">Margins:</span>
+            {(['compact', 'normal', 'spacious'] as const).map((mg) => (
+              <button
+                key={mg}
+                type="button"
+                id={`styling-margins-${mg}`}
+                onClick={() => updateStyling({ margins: mg })}
+                className={`px-2 py-1 rounded-lg text-[11px] font-medium capitalize transition-colors ${
+                  (resume.styling?.margins || 'normal') === mg
+                    ? 'bg-brand-600 text-white shadow'
+                    : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {mg}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Show / Hide Icons Toggle */}
+        <button
+          type="button"
+          id="styling-toggle-icons"
+          onClick={() => updateStyling({ showIcons: resume.styling?.showIcons === false })}
+          className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors ${
+            resume.styling?.showIcons !== false
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+              : 'bg-slate-800 border-slate-700 text-slate-400'
+          }`}
+        >
+          {resume.styling?.showIcons !== false ? 'Contact Icons: Visible' : 'Contact Icons: Hidden'}
+        </button>
+      </div>
+
       {/* Live Paper Canvas */}
       <div
         id="resume-preview-canvas-shell"
@@ -566,11 +669,15 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
           id="resume-document-paper"
           data-paper-format={paperFormat}
           data-template-id={resume.templateId}
+          data-font-family={resume.styling?.fontFamily || 'sans'}
+          data-font-size={resume.styling?.fontSize || 'md'}
+          data-margins={resume.styling?.margins || 'normal'}
           className={`w-full bg-white text-slate-900 shadow-2xl rounded-sm ${paperPaddingClass} ${layoutSpec.paperGapClass} select-text transition-transform duration-200 relative break-words`}
           style={{
             width: `${paperDims.widthPx}px`,
             maxWidth: `${paperDims.widthPx}px`,
             minHeight: `${paperDims.heightPx}px`,
+            fontSize: fontSizePx,
             transform: `scale(${zoom / 100})`,
             transformOrigin: 'top center',
             marginBottom: zoom > 100 ? `${Math.round(paperDims.heightPx * ((zoom - 100) / 100))}px` : undefined,
