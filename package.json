@@ -33,6 +33,7 @@
     "test:github": "tsx server/test-checkpoint-28.ts",
     "test:coding-profiles": "tsx server/test-checkpoint-29.ts",
     "test:wizard": "tsx server/test-checkpoint-30.ts",
+    "test:copilot": "tsx server/test-checkpoint-31.ts",
     "preview": "vite preview",
     "start": "tsx server/index.ts"
   },

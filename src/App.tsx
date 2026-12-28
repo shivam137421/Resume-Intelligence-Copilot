@@ -36,6 +36,7 @@ import { Dashboard } from './components/dashboard/Dashboard';
 import { VisualEditor } from './components/workspace/VisualEditor';
 import { ResumePreview } from './components/workspace/ResumePreview';
 import { ContentLibraryView } from './components/workspace/ContentLibraryView';
+import { AICopilotChat } from './components/workspace/AICopilotChat';
 import { CreateResumeOptions, HeaderData } from './types/resume';
 import {
   deepCloneResume,
@@ -256,7 +257,14 @@ function WorkspaceContent() {
         {/* TAB 2: VISUAL EDITOR VIEW                                 */}
         {/* ========================================================= */}
         {activeTab === 'editor' && (
-          <VisualEditor />
+          <div className="flex-1 grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+            <div className="xl:col-span-8">
+              <VisualEditor />
+            </div>
+            <div className="xl:col-span-4 xl:sticky xl:top-24">
+              <AICopilotChat />
+            </div>
+          </div>
         )}
 
         {/* ========================================================= */}
@@ -314,7 +322,14 @@ function WorkspaceContent() {
         {/* TAB 4: LIVE PREVIEW VIEW                                  */}
         {/* ========================================================= */}
         {activeTab === 'preview' && (
-          <ResumePreview onSwitchToEditor={() => setActiveTab('editor')} />
+          <div className="flex-1 grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+            <div className="xl:col-span-8">
+              <ResumePreview onSwitchToEditor={() => setActiveTab('editor')} />
+            </div>
+            <div className="xl:col-span-4 no-print xl:sticky xl:top-24">
+              <AICopilotChat />
+            </div>
+          </div>
         )}
 
         {/* ========================================================= */}

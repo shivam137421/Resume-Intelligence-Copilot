@@ -193,4 +193,34 @@ router.post('/profile/import', async (req: Request, res: Response): Promise<void
   }
 });
 
+/**
+ * Checkpoint 31: Persistent Conversational AI Resume Copilot
+ */
+router.post('/ai/chat', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const body = req.body as {
+      message?: string;
+      resumeData?: import('../../src/types/resume').ResumeData;
+      currentResume?: import('../../src/types/resume').ResumeData;
+      targetJd?: string;
+    };
+    const message = body.message;
+    const resume = body.resumeData || body.currentResume;
+
+    if (!message || !resume) {
+      res.status(400).json({ error: 'Missing message or resumeData payload' });
+      return;
+    }
+
+    const copilotResponse = await aiService.processCopilotMessage(message, resume, body.targetJd);
+    res.json({
+      success: true,
+      ...copilotResponse
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Copilot processing failed';
+    res.status(500).json({ error: message });
+  }
+});
+
 export default router;

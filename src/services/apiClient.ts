@@ -3,8 +3,19 @@ import {
   ProjectItem,
   ScoreBreakdown,
   HealthCheckResult,
-  JobDescription
+  JobDescription,
+  AIDiffPatch,
+  ChatSuggestedAction
 } from '../types/resume';
+
+export interface CopilotChatClientResponse {
+  success?: boolean;
+  message: string;
+  reply?: string;
+  updatedResume?: ResumeData;
+  diffPatches?: AIDiffPatch[];
+  suggestedActions?: ChatSuggestedAction[];
+}
 
 export interface ImportedProfilePayload {
   platform: string;
@@ -66,7 +77,11 @@ export const apiClient = {
     return parseJson(res);
   },
 
-  async sendCopilotMessage(message: string, resumeData: ResumeData, targetJd?: string): Promise<{ reply: string }> {
+  async sendCopilotMessage(
+    message: string,
+    resumeData: ResumeData,
+    targetJd?: string
+  ): Promise<CopilotChatClientResponse> {
     const res = await fetch(`${API_BASE}/ai/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
