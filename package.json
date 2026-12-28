@@ -42,6 +42,7 @@
     "test:latex": "tsx server/test-checkpoint-37.ts",
     "test:export": "tsx server/test-checkpoint-38.ts",
     "test:security": "tsx server/test-checkpoint-39.ts",
+    "test:release": "tsx server/test-checkpoint-40.ts",
     "preview": "vite preview",
     "start": "tsx server/index.ts"
   },

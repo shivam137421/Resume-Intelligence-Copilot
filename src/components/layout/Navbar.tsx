@@ -373,21 +373,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 id="navbar-import-profile-btn"
                 onClick={() => setShowImportModal(true)}
-                className="hidden md:flex items-center space-x-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg border border-slate-700 transition-colors"
+                className="flex items-center space-x-1.5 px-2.5 md:px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg border border-slate-700 transition-colors touch-manipulation"
                 title="Import profile intelligence from GitHub, LeetCode, Codeforces, or documents"
               >
                 <Globe className="w-3.5 h-3.5 text-brand-400" />
-                <span>Import Profile</span>
+                <span className="hidden md:inline">Import Profile</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowExportModal(true)}
-                className="flex items-center space-x-1.5 px-3.5 py-1.5 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white text-xs font-semibold rounded-lg shadow-md shadow-brand-500/20 transition-all transform active:scale-95"
+                className="flex items-center space-x-1.5 px-3 md:px-3.5 py-1.5 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white text-xs font-semibold rounded-lg shadow-md shadow-brand-500/20 transition-all transform active:scale-95 touch-manipulation"
                 title="Export resume to PDF or LaTeX (.tex)"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Export Document</span>
+                <span className="hidden sm:inline">Export Document</span>
+                <span className="sm:hidden">Export</span>
               </button>
 
               {user && !user.isGuest ? (
@@ -466,7 +467,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex items-center space-x-2 px-3 py-1.5 text-xs rounded-lg whitespace-nowrap transition-all duration-150 ${
+                  className={`flex items-center space-x-2 px-3 py-1.5 min-h-[36px] text-xs rounded-lg whitespace-nowrap transition-all duration-150 touch-manipulation ${
                     isActive
                       ? 'bg-brand-600 text-white shadow-md shadow-brand-600/30 border border-brand-400/40 font-semibold'
                       : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70 border border-transparent'
