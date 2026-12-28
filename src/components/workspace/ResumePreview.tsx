@@ -19,11 +19,66 @@ import {
 import { useResume } from '../../context/ResumeContext';
 import { ResumeTemplateId, ResumeSectionConfig, SocialLink } from '../../types/resume';
 import {
+  RESUME_TEMPLATES,
   getOrderedRenderableSections,
   getEnabledValidLinks,
   formatTimelineDate,
   validateSocialUrl
 } from '../../utils/defaultResume';
+
+export interface TemplateLayoutSpec {
+  id: ResumeTemplateId;
+  paperGapClass: string;
+  headerAlignClass: string;
+  headerContainerClass: string;
+  contactJustifyClass: string;
+  headingClass: string;
+  sectionWrapperClass: string;
+  showTechPills: boolean;
+}
+
+export const TEMPLATE_LAYOUT_SPECS: Record<ResumeTemplateId, TemplateLayoutSpec> = {
+  'ats-minimal': {
+    id: 'ats-minimal',
+    paperGapClass: 'space-y-5',
+    headerAlignClass: 'text-center',
+    headerContainerClass: 'border-b border-slate-200 pb-5',
+    contactJustifyClass: 'justify-center',
+    headingClass: 'text-xs font-bold uppercase tracking-wider border-b border-slate-200 pb-1',
+    sectionWrapperClass: 'space-y-2',
+    showTechPills: false
+  },
+  'modern-engineering': {
+    id: 'modern-engineering',
+    paperGapClass: 'space-y-4',
+    headerAlignClass: 'text-left',
+    headerContainerClass: 'border-b border-slate-200 pb-4 border-l-4 pl-4',
+    contactJustifyClass: 'justify-start',
+    headingClass: 'text-xs font-bold uppercase tracking-wider border-l-2 pl-2 py-0.5 bg-slate-50',
+    sectionWrapperClass: 'space-y-2',
+    showTechPills: true
+  },
+  executive: {
+    id: 'executive',
+    paperGapClass: 'space-y-6',
+    headerAlignClass: 'text-center',
+    headerContainerClass: 'border-b-2 border-slate-300 pb-5',
+    contactJustifyClass: 'justify-center',
+    headingClass: 'text-[13px] font-bold uppercase tracking-[0.14em] border-b-2 border-slate-300 pb-1',
+    sectionWrapperClass: 'space-y-2.5',
+    showTechPills: false
+  },
+  'one-page-clean': {
+    id: 'one-page-clean',
+    paperGapClass: 'space-y-3',
+    headerAlignClass: 'text-center',
+    headerContainerClass: 'border-b border-slate-200 pb-3',
+    contactJustifyClass: 'justify-center',
+    headingClass: 'text-[11px] font-bold uppercase tracking-wider border-b border-slate-200 pb-0.5',
+    sectionWrapperClass: 'space-y-1.5',
+    showTechPills: false
+  }
+};
 
 export type PaperFormat = 'letter' | 'a4';
 
@@ -72,12 +127,10 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
       ? 'p-10 md:p-14'
       : 'p-8 md:p-12';
 
-  const templates: { id: ResumeTemplateId; name: string }[] = [
-    { id: 'ats-minimal', name: 'ATS Minimal' },
-    { id: 'modern-engineering', name: 'Modern Engineering' },
-    { id: 'executive', name: 'Executive' },
-    { id: 'one-page-clean', name: 'One-Page Clean' }
-  ];
+  const templates = RESUME_TEMPLATES;
+  const layoutSpec = TEMPLATE_LAYOUT_SPECS[resume.templateId] || TEMPLATE_LAYOUT_SPECS['ats-minimal'];
+  const activeTemplateMeta =
+    templates.find((t) => t.id === resume.templateId) || templates[0];
 
   const handleColorChange = (color: string) => {
     setResume({
@@ -112,15 +165,16 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
 
   const renderSectionContent = (section: ResumeSectionConfig) => {
     const primaryColor = resume.styling?.primaryColor || '#0c8ee9';
+    const headingInlineStyle: React.CSSProperties =
+      resume.templateId === 'modern-engineering'
+        ? { color: primaryColor, borderLeftColor: primaryColor }
+        : { color: primaryColor };
 
     switch (section.key) {
       case 'summary':
         return (
-          <div key={section.id} className="space-y-1" id={`preview-section-${section.id}`}>
-            <h2
-              className="text-xs font-bold uppercase tracking-wider border-b border-slate-200 pb-1"
-              style={{ color: primaryColor }}
-            >
+          <div key={section.id} className={layoutSpec.sectionWrapperClass} id={`preview-section-${section.id}`}>
+            <h2 className={layoutSpec.headingClass} style={headingInlineStyle}>
               {section.title}
             </h2>
             <p className="text-xs leading-relaxed text-slate-800 pt-1">{resume.summary}</p>
@@ -134,18 +188,28 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
         if (activeCategories.length === 0) return null;
 
         return (
-          <div key={section.id} className="space-y-1.5" id={`preview-section-${section.id}`}>
-            <h2
-              className="text-xs font-bold uppercase tracking-wider border-b border-slate-200 pb-1"
-              style={{ color: primaryColor }}
-            >
+          <div key={section.id} className={layoutSpec.sectionWrapperClass} id={`preview-section-${section.id}`}>
+            <h2 className={layoutSpec.headingClass} style={headingInlineStyle}>
               {section.title}
             </h2>
             <div className="space-y-1 text-xs pt-0.5">
               {activeCategories.map((sk) => (
-                <div key={sk.id} className="flex">
+                <div key={sk.id} className="flex flex-wrap items-baseline gap-1">
                   <span className="font-semibold text-slate-900 w-44 shrink-0">{sk.category}:</span>
-                  <span className="text-slate-800">{sk.skills.join(', ')}</span>
+                  {layoutSpec.showTechPills ? (
+                    <div className="flex flex-wrap gap-1 flex-1">
+                      {sk.skills.map((skill, sIdx) => (
+                        <span
+                          key={sIdx}
+                          className="px-1.5 py-0.5 text-[10px] rounded bg-slate-100 border border-slate-200 text-slate-800 font-medium"
+                        >
+                          {skill}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-slate-800 flex-1">{sk.skills.join(', ')}</span>
+                  )}
                 </div>
               ))}
             </div>
@@ -155,11 +219,8 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
 
       case 'experience':
         return (
-          <div key={section.id} className="space-y-3" id={`preview-section-${section.id}`}>
-            <h2
-              className="text-xs font-bold uppercase tracking-wider border-b border-slate-200 pb-1"
-              style={{ color: primaryColor }}
-            >
+          <div key={section.id} className={layoutSpec.sectionWrapperClass} id={`preview-section-${section.id}`}>
+            <h2 className={layoutSpec.headingClass} style={headingInlineStyle}>
               {section.title}
             </h2>
             {resume.experience.map((exp) => (
@@ -190,11 +251,8 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
 
       case 'projects':
         return (
-          <div key={section.id} className="space-y-2.5" id={`preview-section-${section.id}`}>
-            <h2
-              className="text-xs font-bold uppercase tracking-wider border-b border-slate-200 pb-1"
-              style={{ color: primaryColor }}
-            >
+          <div key={section.id} className={layoutSpec.sectionWrapperClass} id={`preview-section-${section.id}`}>
+            <h2 className={layoutSpec.headingClass} style={headingInlineStyle}>
               {section.title}
             </h2>
             {resume.projects.map((proj) => {
@@ -203,13 +261,25 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
               return (
                 <div key={proj.id} className="text-xs space-y-1">
                   <div className="flex flex-wrap justify-between items-baseline gap-2 font-bold text-slate-900">
-                    <span>
-                      {proj.title}
-                      {proj.technologies.length > 0 && (
-                        <span className="font-normal text-slate-600 text-[11px] ml-1.5">
-                          | {proj.technologies.join(', ')}
-                        </span>
-                      )}
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <span>{proj.title}</span>
+                      {proj.technologies.length > 0 &&
+                        (layoutSpec.showTechPills ? (
+                          <span className="inline-flex flex-wrap gap-1 font-normal">
+                            {proj.technologies.map((tech, tIdx) => (
+                              <span
+                                key={tIdx}
+                                className="px-1.5 py-0.2 text-[10px] rounded bg-slate-100 border border-slate-200 text-slate-700"
+                              >
+                                {tech}
+                              </span>
+                            ))}
+                          </span>
+                        ) : (
+                          <span className="font-normal text-slate-600 text-[11px]">
+                            | {proj.technologies.join(', ')}
+                          </span>
+                        ))}
                     </span>
                     <div className="flex items-center space-x-2 text-[11px] font-normal">
                       {ghCheck?.isValid && (
@@ -252,11 +322,8 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
 
       case 'education':
         return (
-          <div key={section.id} className="space-y-2" id={`preview-section-${section.id}`}>
-            <h2
-              className="text-xs font-bold uppercase tracking-wider border-b border-slate-200 pb-1"
-              style={{ color: primaryColor }}
-            >
+          <div key={section.id} className={layoutSpec.sectionWrapperClass} id={`preview-section-${section.id}`}>
+            <h2 className={layoutSpec.headingClass} style={headingInlineStyle}>
               {section.title}
             </h2>
             {resume.education.map((edu) => (
@@ -288,11 +355,8 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
 
       case 'certifications':
         return (
-          <div key={section.id} className="space-y-2" id={`preview-section-${section.id}`}>
-            <h2
-              className="text-xs font-bold uppercase tracking-wider border-b border-slate-200 pb-1"
-              style={{ color: primaryColor }}
-            >
+          <div key={section.id} className={layoutSpec.sectionWrapperClass} id={`preview-section-${section.id}`}>
+            <h2 className={layoutSpec.headingClass} style={headingInlineStyle}>
               {section.title}
             </h2>
             <div className="space-y-1 text-xs">
@@ -333,11 +397,8 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
         if (!cs || !cs.enabled || cs.items.length === 0) return null;
 
         return (
-          <div key={section.id} className="space-y-2" id={`preview-section-${section.id}`}>
-            <h2
-              className="text-xs font-bold uppercase tracking-wider border-b border-slate-200 pb-1"
-              style={{ color: primaryColor }}
-            >
+          <div key={section.id} className={layoutSpec.sectionWrapperClass} id={`preview-section-${section.id}`}>
+            <h2 className={layoutSpec.headingClass} style={headingInlineStyle}>
               {section.title}
             </h2>
             <div className="space-y-1.5 text-xs">
@@ -393,7 +454,8 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
-            True-to-scale {paperDims.label} print canvas — hidden and empty sections are gracefully omitted.
+            Active template: <span className="text-slate-200 font-medium">{activeTemplateMeta.name}</span> —{' '}
+            {activeTemplateMeta.description}
           </p>
         </div>
 
@@ -419,11 +481,13 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
           </div>
 
           {/* Template Switcher Pills */}
-          <div className="flex items-center space-x-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+          <div className="flex items-center space-x-1 bg-slate-900 p-1 rounded-xl border border-slate-800" id="preview-template-switcher">
             {templates.map((t) => (
               <button
                 key={t.id}
                 type="button"
+                id={`template-btn-${t.id}`}
+                title={t.description}
                 onClick={() => switchTemplate(t.id)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
                   resume.templateId === t.id
@@ -501,7 +565,8 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
           ref={previewRef}
           id="resume-document-paper"
           data-paper-format={paperFormat}
-          className={`w-full bg-white text-slate-900 shadow-2xl rounded-sm ${paperPaddingClass} space-y-5 select-text transition-transform duration-200 relative break-words`}
+          data-template-id={resume.templateId}
+          className={`w-full bg-white text-slate-900 shadow-2xl rounded-sm ${paperPaddingClass} ${layoutSpec.paperGapClass} select-text transition-transform duration-200 relative break-words`}
           style={{
             width: `${paperDims.widthPx}px`,
             maxWidth: `${paperDims.widthPx}px`,
@@ -529,7 +594,14 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
             </div>
           )}
           {/* Header Block */}
-          <div className="text-center space-y-1.5 border-b border-slate-200 pb-5">
+          <div
+            className={`${layoutSpec.headerAlignClass} space-y-1.5 ${layoutSpec.headerContainerClass}`}
+            style={
+              resume.templateId === 'modern-engineering'
+                ? { borderLeftColor: resume.styling?.primaryColor || '#0c8ee9' }
+                : undefined
+            }
+          >
             <h1
               className="text-2xl md:text-3xl font-bold tracking-tight uppercase"
               style={{ color: resume.styling?.primaryColor || '#0c8ee9' }}
@@ -540,7 +612,7 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
               <p className="text-sm font-semibold text-slate-700 tracking-wide">{resume.header.headline}</p>
             )}
             {/* Contact Info Row respecting permission exposure flags */}
-            <div className="flex flex-wrap justify-center items-center gap-3 text-xs text-slate-600 pt-1">
+            <div className={`flex flex-wrap ${layoutSpec.contactJustifyClass} items-center gap-3 text-xs text-slate-600 pt-1`}>
               {resume.header.showLocation !== false && resume.header.location && (
                 <span className="inline-flex items-center gap-1">
                   {resume.styling?.showIcons !== false && <MapPin className="w-3 h-3 text-slate-500" />}
@@ -566,7 +638,7 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
 
             {/* Social & Professional Links with Clean Labels & Icons */}
             {validLinks.length > 0 && (
-              <div className="flex flex-wrap justify-center gap-3.5 text-xs pt-1" id="preview-header-links">
+              <div className={`flex flex-wrap ${layoutSpec.contactJustifyClass} gap-3.5 text-xs pt-1`} id="preview-header-links">
                 {validLinks.map((link) => (
                   <a
                     key={link.id}
