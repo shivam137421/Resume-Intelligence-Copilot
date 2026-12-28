@@ -1495,13 +1495,20 @@ ${exp.bullets.map((b) => `      \\item ${b}`).join('\n')}
           .join('\n\n')}\n\\end{itemize}`;
       case 'projects':
         return `%-----------PROJECTS-----------\n\\section{${section.title}}\n\\begin{itemize}[leftmargin=0.15in, label={}]\n${resume.projects
-          .map(
-            (p) => `  \\item
-    \\textbf{${p.title}} $|$ \\emph{${p.technologies.join(', ')}} \\\\
+          .map((p) => {
+            const links: string[] = [];
+            const ghCheck = p.githubUrl ? validateSocialUrl(p.githubUrl) : null;
+            const liveCheck = p.liveUrl ? validateSocialUrl(p.liveUrl) : null;
+            if (ghCheck?.isValid) links.push(`\\href{${ghCheck.normalizedUrl}}{\\underline{GitHub}}`);
+            if (liveCheck?.isValid) links.push(`\\href{${liveCheck.normalizedUrl}}{\\underline{Live Demo}}`);
+            const techLine = p.technologies.length > 0 ? ` $|$ \\emph{${p.technologies.join(', ')}}` : '';
+            const linkLine = links.length > 0 ? ` $|$ ${links.join(' $|$ ')}` : '';
+            return `  \\item
+    \\textbf{${p.title}}${techLine}${linkLine} \\\\${p.description ? `\n    \\textit{\\small ${p.description}} \\\\` : ''}
     \\begin{itemize}
 ${p.bullets.map((b) => `      \\item ${b}`).join('\n')}
-    \\end{itemize}`
-          )
+    \\end{itemize}`;
+          })
           .join('\n')}\n\\end{itemize}`;
       case 'education':
         return `%-----------EDUCATION-----------\n\\section{${section.title}}\n\\begin{itemize}[leftmargin=0.15in, label={}]\n${resume.education
@@ -1519,7 +1526,12 @@ ${p.bullets.map((b) => `      \\item ${b}`).join('\n')}
           .join('\n')}\n\\end{itemize}`;
       case 'certifications':
         return `%-----------CERTIFICATIONS-----------\n\\section{${section.title}}\n\\begin{itemize}[leftmargin=0.15in, label={}]\n${resume.certifications
-          .map((c) => `  \\small{\\item{\\textbf{${c.name}} -- ${c.issuer} (${c.date})}}`)
+          .map((c) => {
+            const credPart = c.credentialId ? ` [ID: ${c.credentialId}]` : '';
+            const urlCheck = c.credentialUrl ? validateSocialUrl(c.credentialUrl) : null;
+            const urlPart = urlCheck?.isValid ? ` -- \\href{${urlCheck.normalizedUrl}}{\\underline{Verify}}` : '';
+            return `  \\small{\\item{\\textbf{${c.name}} -- ${c.issuer} (${formatTimelineDate(c.date)})${credPart}${urlPart}}}`;
+          })
           .join('\n')}\n\\end{itemize}`;
       case 'custom': {
         const targetId = section.customSectionId || section.id;

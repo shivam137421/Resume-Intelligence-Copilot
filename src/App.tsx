@@ -35,6 +35,7 @@ import { Navbar } from './components/layout/Navbar';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { VisualEditor } from './components/workspace/VisualEditor';
 import { ResumePreview } from './components/workspace/ResumePreview';
+import { ContentLibraryView } from './components/workspace/ContentLibraryView';
 import { CreateResumeOptions, HeaderData } from './types/resume';
 import {
   deepCloneResume,
@@ -568,91 +569,7 @@ function WorkspaceContent() {
         {/* TAB 8: CONTENT LIBRARY VIEW                               */}
         {/* ========================================================= */}
         {activeTab === 'content-library' && (
-          <div className="space-y-6 animate-in fade-in duration-150">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-              <div>
-                <h1 className="text-xl font-bold text-white flex items-center gap-2">
-                  <Bookmark className="w-5 h-5 text-brand-400" />
-                  Personal Content & Achievement Library
-                </h1>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Modular career snippets, bullets, and verified projects for instant insertion.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => showToast('Library item created')}
-                className="flex items-center space-x-1.5 px-3 py-1.5 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg shadow-sm"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Save New Snippet</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {[
-                {
-                  category: 'Work Bullet',
-                  title: 'Distributed Transaction Processing',
-                  content:
-                    'Engineered distributed 2-phase commit transaction processing engine in Go, processing $40M+ in daily settlement transactions with zero ledger drift.',
-                  tags: ['Go', 'Fintech', 'Concurrency', 'High Volume']
-                },
-                {
-                  category: 'Work Bullet',
-                  title: 'PostgreSQL Query Optimization',
-                  content:
-                    'Refactored unindexed join queries on 100M+ row user table, reducing p99 response time from 1.8s to 42ms and saving $14,000/mo in RDS compute.',
-                  tags: ['PostgreSQL', 'Performance', 'Database', 'Indexing']
-                },
-                {
-                  category: 'Project',
-                  title: 'RAG Knowledge Agent with Vector Embeddings',
-                  content:
-                    'Built end-to-end RAG system using LangChain, pgvector, and Gemini LLM to query internal engineering documentation with sub-second accuracy.',
-                  tags: ['Python', 'Gemini', 'Vector Search', 'AI']
-                },
-                {
-                  category: 'Achievement',
-                  title: 'Hackathon Top Innovator',
-                  content:
-                    'Won 1st Place overall at SF Bay Tech Hackathon among 120 teams for building an automated accessibility screener.',
-                  tags: ['Awards', 'Leadership', 'Hackathon']
-                }
-              ].map((item, idx) => (
-                <div key={idx} className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-brand-400 uppercase tracking-wider text-[10px] px-2 py-0.5 rounded bg-brand-500/10 border border-brand-500/20">
-                      {item.category}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        updateResumeField('summary', `${resume.summary} ${item.content}`);
-                        showToast(`Inserted "${item.title}" into resume summary!`);
-                      }}
-                      className="text-brand-400 hover:text-brand-300 font-medium text-xs flex items-center gap-1"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      Insert into Resume
-                    </button>
-                  </div>
-                  <h4 className="text-sm font-semibold text-white">{item.title}</h4>
-                  <p className="text-xs text-slate-300 leading-relaxed">{item.content}</p>
-                  <div className="flex flex-wrap gap-1 pt-2">
-                    {item.tags.map((t, tIdx) => (
-                      <span
-                        key={tIdx}
-                        className="text-[10px] px-1.5 py-0.2 bg-slate-800 text-slate-400 rounded"
-                      >
-                        #{t}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <ContentLibraryView />
         )}
 
       </main>

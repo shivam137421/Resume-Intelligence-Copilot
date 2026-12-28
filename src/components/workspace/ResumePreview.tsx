@@ -18,7 +18,8 @@ import { ResumeTemplateId, ResumeSectionConfig, SocialLink } from '../../types/r
 import {
   getOrderedRenderableSections,
   getEnabledValidLinks,
-  formatTimelineDate
+  formatTimelineDate,
+  validateSocialUrl
 } from '../../utils/defaultResume';
 
 export interface ResumePreviewProps {
@@ -155,31 +156,56 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
             >
               {section.title}
             </h2>
-            {resume.projects.map((proj) => (
-              <div key={proj.id} className="text-xs space-y-1">
-                <div className="flex justify-between font-bold text-slate-900">
-                  <span>{proj.title}</span>
-                  {proj.githubUrl && (
-                    <a
-                      href={proj.githubUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[11px] font-normal text-slate-600 hover:underline flex items-center space-x-0.5"
-                    >
-                      <span>[GitHub]</span>
-                    </a>
+            {resume.projects.map((proj) => {
+              const ghCheck = proj.githubUrl ? validateSocialUrl(proj.githubUrl) : null;
+              const liveCheck = proj.liveUrl ? validateSocialUrl(proj.liveUrl) : null;
+              return (
+                <div key={proj.id} className="text-xs space-y-1">
+                  <div className="flex flex-wrap justify-between items-baseline gap-2 font-bold text-slate-900">
+                    <span>
+                      {proj.title}
+                      {proj.technologies.length > 0 && (
+                        <span className="font-normal text-slate-600 text-[11px] ml-1.5">
+                          | {proj.technologies.join(', ')}
+                        </span>
+                      )}
+                    </span>
+                    <div className="flex items-center space-x-2 text-[11px] font-normal">
+                      {ghCheck?.isValid && (
+                        <a
+                          href={ghCheck.normalizedUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="hover:underline inline-flex items-center space-x-0.5"
+                          style={{ color: primaryColor }}
+                        >
+                          <span>[GitHub]</span>
+                        </a>
+                      )}
+                      {liveCheck?.isValid && (
+                        <a
+                          href={liveCheck.normalizedUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="hover:underline inline-flex items-center space-x-0.5"
+                          style={{ color: primaryColor }}
+                        >
+                          <span>[Live Demo]</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                  {proj.description && <p className="text-slate-700 italic">{proj.description}</p>}
+                  {proj.bullets.length > 0 && (
+                    <ul className="list-disc list-outside ml-4 space-y-0.5 text-slate-800">
+                      {proj.bullets.map((b, bIdx) => (
+                        <li key={bIdx}>{b}</li>
+                      ))}
+                    </ul>
                   )}
                 </div>
-                {proj.description && <p className="text-slate-700 italic">{proj.description}</p>}
-                {proj.bullets.length > 0 && (
-                  <ul className="list-disc list-outside ml-4 space-y-0.5 text-slate-800">
-                    {proj.bullets.map((b, bIdx) => (
-                      <li key={bIdx}>{b}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         );
 
@@ -229,14 +255,33 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
               {section.title}
             </h2>
             <div className="space-y-1 text-xs">
-              {resume.certifications.map((c) => (
-                <div key={c.id} className="flex justify-between">
-                  <span className="font-semibold text-slate-900">
-                    {c.name} — {c.issuer}
-                  </span>
-                  <span className="text-slate-600">{c.date}</span>
-                </div>
-              ))}
+              {resume.certifications.map((c) => {
+                const urlCheck = c.credentialUrl ? validateSocialUrl(c.credentialUrl) : null;
+                return (
+                  <div key={c.id} className="flex flex-wrap justify-between items-baseline gap-2">
+                    <span className="font-semibold text-slate-900">
+                      {c.name} — <span className="font-normal text-slate-700">{c.issuer}</span>
+                      {c.credentialId && (
+                        <span className="text-[11px] font-normal text-slate-500 ml-1.5">
+                          (ID: {c.credentialId})
+                        </span>
+                      )}
+                      {urlCheck?.isValid && (
+                        <a
+                          href={urlCheck.normalizedUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="ml-1.5 text-[11px] font-normal hover:underline"
+                          style={{ color: primaryColor }}
+                        >
+                          [Verify]
+                        </a>
+                      )}
+                    </span>
+                    <span className="text-slate-600">{formatTimelineDate(c.date)}</span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         );
