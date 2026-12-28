@@ -22,11 +22,15 @@ export interface ImportedProfilePayload {
 
 const API_BASE = '/api';
 
+async function parseJson<T>(res: Response): Promise<T> {
+  return (await res.json()) as T;
+}
+
 export const apiClient = {
   async getStatus(): Promise<{ status: string; uptime: number; timestamp: string }> {
     const res = await fetch(`${API_BASE}/status`);
     if (!res.ok) throw new Error('Status request failed');
-    return res.json();
+    return parseJson(res);
   },
 
   async extractDocument(file: File): Promise<{
@@ -43,10 +47,10 @@ export const apiClient = {
       body: formData
     });
     if (!res.ok) {
-      const payload = await res.json().catch(() => ({}));
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
       throw new Error(typeof payload.error === 'string' ? payload.error : 'Extraction failed');
     }
-    return res.json();
+    return parseJson(res);
   },
 
   async importProfile(url: string): Promise<{ success?: boolean; profile?: ImportedProfilePayload }> {
@@ -56,10 +60,10 @@ export const apiClient = {
       body: JSON.stringify({ url })
     });
     if (!res.ok) {
-      const payload = await res.json().catch(() => ({}));
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
       throw new Error(typeof payload.error === 'string' ? payload.error : 'Profile extraction failed');
     }
-    return res.json();
+    return parseJson(res);
   },
 
   async sendCopilotMessage(message: string, resumeData: ResumeData, targetJd?: string): Promise<{ reply: string }> {
@@ -69,7 +73,7 @@ export const apiClient = {
       body: JSON.stringify({ message, resumeData, targetJd })
     });
     if (!res.ok) throw new Error('Copilot request failed');
-    return res.json();
+    return parseJson(res);
   },
 
   async askFloatingAssistant(question: string): Promise<{ answer: string }> {
@@ -79,7 +83,7 @@ export const apiClient = {
       body: JSON.stringify({ question })
     });
     if (!res.ok) throw new Error('FAQ request failed');
-    return res.json();
+    return parseJson(res);
   },
 
   async analyzeJd(jdText: string): Promise<JobDescription> {
@@ -89,7 +93,7 @@ export const apiClient = {
       body: JSON.stringify({ jdText })
     });
     if (!res.ok) throw new Error('JD Analysis failed');
-    return res.json();
+    return parseJson(res);
   },
 
   async scoreResume(resumeData: ResumeData, jdText: string = ''): Promise<ScoreBreakdown> {
@@ -99,7 +103,7 @@ export const apiClient = {
       body: JSON.stringify({ resumeData, jdText })
     });
     if (!res.ok) throw new Error('Scoring failed');
-    return res.json();
+    return parseJson(res);
   },
 
   async runHealthCheck(resumeData: ResumeData): Promise<HealthCheckResult> {
@@ -109,7 +113,7 @@ export const apiClient = {
       body: JSON.stringify({ resumeData })
     });
     if (!res.ok) throw new Error('Health check failed');
-    return res.json();
+    return parseJson(res);
   },
 
   async validateLinks(resumeData: ResumeData): Promise<{ valid: boolean; results: unknown[] }> {
@@ -119,7 +123,7 @@ export const apiClient = {
       body: JSON.stringify({ resumeData })
     });
     if (!res.ok) throw new Error('Link validation failed');
-    return res.json();
+    return parseJson(res);
   },
 
   async compileLatex(resumeData: ResumeData): Promise<{ success: boolean; latexSource?: string; pdfUrl?: string }> {
@@ -129,6 +133,6 @@ export const apiClient = {
       body: JSON.stringify({ resumeData })
     });
     if (!res.ok) throw new Error('LaTeX compilation failed');
-    return res.json();
+    return parseJson(res);
   }
 };

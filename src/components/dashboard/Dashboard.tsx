@@ -37,7 +37,9 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { ProfileSettingsModal } from '../profile/ProfileSettingsModal';
 import { NewResumeModal } from '../resume/NewResumeModal';
-import { createNewResume as createNewResumeUtil } from '../../utils/defaultResume';
+import { ProfileImportModal } from '../workspace/ProfileImportModal';
+import { apiClient } from '../../services/apiClient';
+import { createNewResume as createNewResumeUtil, deepCloneResume } from '../../utils/defaultResume';
 
 export interface DashboardProps {
   resume?: ResumeData;
@@ -171,6 +173,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 }) => {
   const { user, isSupabaseConnected } = useAuth();
   const [showProfileModal, setShowProfileModal] = useState<boolean>(false);
+  const [showImportWizardModal, setShowImportWizardModal] = useState<boolean>(false);
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -193,14 +196,29 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const liveATSScore = scoreReport?.overallScore || kpiMetrics.matchScore;
   const liveHealthScore = healthCheck?.overallHealthScore || kpiMetrics.healthScore;
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !setResume || !resume) return;
 
-    if (setResume && resume) {
+    const cleanName = file.name.replace(/\.[^/.]+$/, '');
+    try {
+      const result = await apiClient.extractDocument(file);
+      const parsed = result.parsedData || {};
+      const updated = deepCloneResume(resume);
+      updated.title = `Imported (${cleanName})`;
+      if (parsed.header?.fullName) updated.header.fullName = parsed.header.fullName;
+      if (parsed.header?.email) updated.header.email = parsed.header.email;
+      if (parsed.header?.phone) updated.header.phone = parsed.header.phone;
+      if (parsed.summary) updated.summary = parsed.summary;
+      if (parsed.skills?.length) updated.skills = [...parsed.skills, ...updated.skills];
+      if (parsed.experience?.length) updated.experience = [...parsed.experience, ...updated.experience];
+      updated.updatedAt = new Date().toISOString();
+      setResume(updated);
+      setActiveTab('editor');
+    } catch {
       const updated: ResumeData = {
         ...resume,
-        title: `Imported Resume (${file.name.replace(/\.[^/.]+$/, '')})`,
+        title: `Imported Resume (${cleanName})`,
         updatedAt: new Date().toISOString()
       };
       setResume(updated);
@@ -292,6 +310,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
             >
               <Eye className="w-4 h-4 text-emerald-400" />
               <span>Live Preview</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowImportWizardModal(true)}
+              className="flex items-center space-x-2 px-3.5 py-2.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-200 text-xs font-semibold rounded-xl border border-emerald-500/30 transition-all"
+              title="Import and review projects/skills from GitHub, LeetCode, or Codeforces"
+              id="dashboard-import-profile-url"
+            >
+              <Globe className="w-4 h-4 text-emerald-400" />
+              <span>Import Profile</span>
             </button>
 
             <button
@@ -837,6 +866,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
         onCreateResume={handleCreateResume}
         defaultAuthorName={resume?.header?.fullName || user?.fullName}
       />
+
+      {/* Modal: Profile Review & Import Approval Wizard */}
+      {showImportWizardModal && (
+        <ProfileImportModal onClose={() => setShowImportWizardModal(false)} />
+      )}
 
     </div>
   );

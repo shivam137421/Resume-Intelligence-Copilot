@@ -30,6 +30,7 @@ import { compareResumeVersions } from '../../utils/defaultResume';
 import { useAuth } from '../../context/AuthContext';
 import { AuthModal } from '../auth/AuthModal';
 import { ProfileSettingsModal } from '../profile/ProfileSettingsModal';
+import { ProfileImportModal } from '../workspace/ProfileImportModal';
 
 export interface NavbarProps {
   activeTab: WorkspaceTab;
@@ -77,6 +78,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [newTargetRole, setNewTargetRole] = useState('');
   const [showExportModal, setShowExportModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
 
   const versionMenuRef = useRef<HTMLDivElement>(null);
@@ -368,9 +370,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="flex items-center space-x-2 sm:space-x-3 flex-shrink-0">
               <button
                 type="button"
-                onClick={() => setShowProfileModal(true)}
+                id="navbar-import-profile-btn"
+                onClick={() => setShowImportModal(true)}
                 className="hidden md:flex items-center space-x-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg border border-slate-700 transition-colors"
-                title="Import profile details from JSON or external sources"
+                title="Import profile intelligence from GitHub, LeetCode, Codeforces, or documents"
               >
                 <Globe className="w-3.5 h-3.5 text-brand-400" />
                 <span>Import Profile</span>
@@ -710,6 +713,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Modal: Auth / Registration & Login */}
       {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
+
+      {/* Modal: Profile Review & Import Approval Wizard */}
+      {showImportModal && <ProfileImportModal onClose={() => setShowImportModal(false)} />}
     </>
   );
 };

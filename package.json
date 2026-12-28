@@ -32,6 +32,7 @@
     "test:ocr": "tsx server/test-checkpoint-27.ts",
     "test:github": "tsx server/test-checkpoint-28.ts",
     "test:coding-profiles": "tsx server/test-checkpoint-29.ts",
+    "test:wizard": "tsx server/test-checkpoint-30.ts",
     "preview": "vite preview",
     "start": "tsx server/index.ts"
   },
