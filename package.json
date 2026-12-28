@@ -40,6 +40,7 @@
     "test:score": "tsx server/test-checkpoint-35.ts",
     "test:health": "tsx server/test-checkpoint-36.ts",
     "test:latex": "tsx server/test-checkpoint-37.ts",
+    "test:export": "tsx server/test-checkpoint-38.ts",
     "preview": "vite preview",
     "start": "tsx server/index.ts"
   },

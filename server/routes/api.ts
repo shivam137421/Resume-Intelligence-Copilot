@@ -8,6 +8,7 @@ import { profileScraperService } from '../services/profileScraperService';
 import { scoringService } from '../services/scoringService';
 import { healthCheckService } from '../services/healthCheckService';
 import { latexService } from '../services/latexService';
+import { linkValidatorService } from '../services/linkValidatorService';
 
 const router = Router();
 const upload = multer({ limits: { fileSize: 15 * 1024 * 1024 } }); // 15MB limit
@@ -355,6 +356,32 @@ router.post('/compile-latex', (req: Request, res: Response): void => {
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'LaTeX compilation failed';
+    res.status(500).json({ error: message });
+  }
+});
+
+/**
+ * Checkpoint 38: Pre-Export Resume Link Validator
+ */
+router.post('/validate-links', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const body = req.body as {
+      resumeData?: import('../../src/types/resume').ResumeData;
+    };
+    if (!body.resumeData) {
+      res.status(400).json({ error: 'Missing resumeData parameter' });
+      return;
+    }
+
+    const reports = await linkValidatorService.validateLinks(body.resumeData);
+    const allValid = reports.every((r) => r.isValid);
+    res.json({
+      success: true,
+      allValid,
+      reports
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Link validation failed';
     res.status(500).json({ error: message });
   }
 });

@@ -22,6 +22,21 @@ export interface AnalyzeJdClientResponse {
   extracted: NonNullable<JobDescription['extractedRequirements']> & { title?: string };
 }
 
+export interface LinkValidationReportItem {
+  url: string;
+  label: string;
+  isValid: boolean;
+  statusCode?: number;
+  message: string;
+}
+
+export interface ValidateLinksClientResponse {
+  success?: boolean;
+  allValid?: boolean;
+  valid?: boolean;
+  reports?: LinkValidationReportItem[];
+}
+
 export interface ImportedProfilePayload {
   platform: string;
   username?: string;
@@ -149,7 +164,7 @@ export const apiClient = {
     return parseJson(res);
   },
 
-  async validateLinks(resumeData: ResumeData): Promise<{ valid: boolean; results: unknown[] }> {
+  async validateLinks(resumeData: ResumeData): Promise<ValidateLinksClientResponse> {
     const res = await fetch(`${API_BASE}/validate-links`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
