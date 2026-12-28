@@ -41,6 +41,7 @@ import { FloatingAssistant } from './components/workspace/FloatingAssistant';
 import { JDIntelligenceView } from './components/workspace/JDIntelligenceView';
 import { AIDiffViewer } from './components/workspace/AIDiffViewer';
 import { HealthCheckView } from './components/workspace/HealthCheckView';
+import { LatexEditor } from './components/workspace/LatexEditor';
 import { CreateResumeOptions, HeaderData } from './types/resume';
 import {
   deepCloneResume,
@@ -279,49 +280,12 @@ function WorkspaceContent() {
         {/* TAB 3: LATEX CODE VIEW                                    */}
         {/* ========================================================= */}
         {activeTab === 'latex' && (
-          <div className="space-y-4 animate-in fade-in duration-150">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-800 gap-3">
-              <div>
-                <h1 className="text-xl font-bold text-white flex items-center gap-2">
-                  <Code2 className="w-5 h-5 text-indigo-400" />
-                  LaTeX Code Engine (Synchronized)
-                </h1>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Overleaf-grade LaTeX source dynamically generated from the active resume state.
-                </p>
-              </div>
-              <div className="flex items-center space-x-2">
-                <button
-                  type="button"
-                  onClick={handleCopyLatex}
-                  className="flex items-center space-x-1.5 px-3 py-1.5 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg transition-colors shadow-sm"
-                >
-                  {copiedLatex ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedLatex ? 'Copied TeX' : 'Copy LaTeX'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('preview')}
-                  className="flex items-center space-x-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-lg border border-slate-700 transition-colors"
-                >
-                  <Eye className="w-3.5 h-3.5 text-brand-400" />
-                  <span>Preview PDF</span>
-                </button>
-              </div>
+          <div className="flex-1 grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+            <div className="xl:col-span-8">
+              <LatexEditor />
             </div>
-
-            {/* LaTeX Code Box */}
-            <div className="rounded-xl border border-slate-800 bg-slate-950 overflow-hidden shadow-2xl">
-              <div className="bg-slate-900/90 px-4 py-2 border-b border-slate-800 flex items-center justify-between text-xs text-slate-400">
-                <span className="font-mono flex items-center gap-2 text-indigo-300">
-                  <Code2 className="w-4 h-4 text-indigo-400" />
-                  resume_document.tex (Live compiled from React State)
-                </span>
-                <span className="text-[11px] font-mono text-slate-500">UTF-8 · LaTeX 2e</span>
-              </div>
-              <pre className="p-4 text-xs font-mono text-slate-300 overflow-x-auto max-h-[600px] leading-relaxed custom-scrollbar selection:bg-indigo-500/30">
-                <code>{generateLatexFromResume(resume)}</code>
-              </pre>
+            <div className="xl:col-span-4 xl:sticky xl:top-24">
+              <AICopilotChat />
             </div>
           </div>
         )}

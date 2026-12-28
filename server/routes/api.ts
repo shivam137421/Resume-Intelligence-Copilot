@@ -7,6 +7,7 @@ import { aiService } from '../services/aiService';
 import { profileScraperService } from '../services/profileScraperService';
 import { scoringService } from '../services/scoringService';
 import { healthCheckService } from '../services/healthCheckService';
+import { latexService } from '../services/latexService';
 
 const router = Router();
 const upload = multer({ limits: { fileSize: 15 * 1024 * 1024 } }); // 15MB limit
@@ -330,6 +331,30 @@ router.post('/health-check', (req: Request, res: Response): void => {
     res.json(audit);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Health audit failed';
+    res.status(500).json({ error: message });
+  }
+});
+
+/**
+ * Checkpoint 37: Overleaf-Style LaTeX Source Generator
+ */
+router.post('/compile-latex', (req: Request, res: Response): void => {
+  try {
+    const body = req.body as {
+      resumeData?: import('../../src/types/resume').ResumeData;
+    };
+    if (!body.resumeData) {
+      res.status(400).json({ error: 'Missing resumeData parameter' });
+      return;
+    }
+
+    const latexSource = latexService.generateLatex(body.resumeData);
+    res.json({
+      success: true,
+      latexSource
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'LaTeX compilation failed';
     res.status(500).json({ error: message });
   }
 });

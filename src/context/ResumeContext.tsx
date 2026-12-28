@@ -467,6 +467,11 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setHealthCheck(computeLocalHealthAudit(resume));
   }, [resume]);
 
+  // Keep LaTeX source synchronized whenever active resume state updates
+  useEffect(() => {
+    setLatexCode(generateLatexFromResume(resume));
+  }, [resume]);
+
   // LaTeX compiler & source synchronizer
   const syncLatexFromResume = useCallback(async () => {
     try {
