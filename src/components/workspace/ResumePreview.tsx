@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Palette,
   Download,
@@ -11,7 +11,10 @@ import {
   Link2,
   Mail,
   Phone,
-  MapPin
+  MapPin,
+  FileText,
+  AlertTriangle,
+  CheckCircle2
 } from 'lucide-react';
 import { useResume } from '../../context/ResumeContext';
 import { ResumeTemplateId, ResumeSectionConfig, SocialLink } from '../../types/resume';
@@ -22,6 +25,13 @@ import {
   validateSocialUrl
 } from '../../utils/defaultResume';
 
+export type PaperFormat = 'letter' | 'a4';
+
+export const PAPER_DIMENSIONS: Record<PaperFormat, { label: string; widthPx: number; heightPx: number }> = {
+  letter: { label: 'US Letter (8.5×11")', widthPx: 816, heightPx: 1056 },
+  a4: { label: 'A4 (210×297mm)', widthPx: 794, heightPx: 1123 }
+};
+
 export interface ResumePreviewProps {
   onSwitchToEditor?: () => void;
 }
@@ -29,7 +39,38 @@ export interface ResumePreviewProps {
 export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }) => {
   const { resume, setResume, switchTemplate } = useResume();
   const [zoom, setZoom] = useState<number>(100);
+  const [paperFormat, setPaperFormat] = useState<PaperFormat>('letter');
+  const [measuredHeight, setMeasuredHeight] = useState<number>(1056);
   const previewRef = useRef<HTMLDivElement>(null);
+
+  const paperDims = PAPER_DIMENSIONS[paperFormat];
+
+  useEffect(() => {
+    const el = previewRef.current;
+    if (!el) return;
+
+    const updateHeight = () => {
+      setMeasuredHeight(el.scrollHeight || paperDims.heightPx);
+    };
+    updateHeight();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateHeight);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    return undefined;
+  }, [resume, paperFormat, paperDims.heightPx]);
+
+  const estimatedPages = Math.max(1, Math.ceil(measuredHeight / paperDims.heightPx));
+  const hasPageOverflow = estimatedPages > 1;
+
+  const paperPaddingClass =
+    resume.styling?.margins === 'compact'
+      ? 'p-6 md:p-8'
+      : resume.styling?.margins === 'spacious'
+      ? 'p-10 md:p-14'
+      : 'p-8 md:p-12';
 
   const templates: { id: ResumeTemplateId; name: string }[] = [
     { id: 'ats-minimal', name: 'ATS Minimal' },
@@ -326,18 +367,57 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
   return (
     <div className="flex-1 flex flex-col space-y-4 animate-in fade-in duration-150">
       {/* Toolbar Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between pb-3 border-b border-slate-800 gap-3">
+      <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between pb-3 border-b border-slate-800 gap-3">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2">
-            <Eye className="w-5 h-5 text-emerald-400" />
-            Live Document Paper Preview
-          </h1>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-xl font-bold text-white flex items-center gap-2">
+              <Eye className="w-5 h-5 text-emerald-400" />
+              Live Document Paper Preview
+            </h1>
+            <span
+              id="preview-page-status-badge"
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                hasPageOverflow
+                  ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                  : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+              }`}
+            >
+              {hasPageOverflow ? (
+                <AlertTriangle className="w-3 h-3 text-amber-400" />
+              ) : (
+                <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+              )}
+              <span>
+                {estimatedPages} {estimatedPages === 1 ? 'Page • 1-Page Fit' : 'Pages • Overflow Guide Active'}
+              </span>
+            </span>
+          </div>
           <p className="text-xs text-slate-400 mt-0.5">
-            Dynamic schema rendering — hidden and empty sections are gracefully omitted.
+            True-to-scale {paperDims.label} print canvas — hidden and empty sections are gracefully omitted.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Paper Format Switcher (US Letter / A4) */}
+          <div className="flex items-center space-x-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+            <FileText className="w-3.5 h-3.5 text-slate-400 ml-1.5 mr-0.5" />
+            {(['letter', 'a4'] as PaperFormat[]).map((fmt) => (
+              <button
+                key={fmt}
+                type="button"
+                id={`paper-format-${fmt}`}
+                onClick={() => setPaperFormat(fmt)}
+                className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-all ${
+                  paperFormat === fmt
+                    ? 'bg-emerald-600 text-white shadow'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {fmt === 'letter' ? 'US Letter' : 'A4'}
+              </button>
+            ))}
+          </div>
+
           {/* Template Switcher Pills */}
           <div className="flex items-center space-x-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
             {templates.map((t) => (
@@ -413,14 +493,22 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
       </div>
 
       {/* Live Paper Canvas */}
-      <div className="flex justify-center p-4 sm:p-8 bg-slate-900/60 rounded-2xl border border-slate-800/80 overflow-x-auto custom-scrollbar">
+      <div
+        id="resume-preview-canvas-shell"
+        className="flex justify-center p-4 sm:p-8 bg-slate-900/60 rounded-2xl border border-slate-800/80 overflow-x-auto custom-scrollbar"
+      >
         <div
           ref={previewRef}
           id="resume-document-paper"
-          className="w-full max-w-[800px] min-h-[1040px] bg-white text-slate-900 shadow-2xl rounded-sm p-8 md:p-12 space-y-5 select-text transition-transform duration-200"
+          data-paper-format={paperFormat}
+          className={`w-full bg-white text-slate-900 shadow-2xl rounded-sm ${paperPaddingClass} space-y-5 select-text transition-transform duration-200 relative break-words`}
           style={{
+            width: `${paperDims.widthPx}px`,
+            maxWidth: `${paperDims.widthPx}px`,
+            minHeight: `${paperDims.heightPx}px`,
             transform: `scale(${zoom / 100})`,
             transformOrigin: 'top center',
+            marginBottom: zoom > 100 ? `${Math.round(paperDims.heightPx * ((zoom - 100) / 100))}px` : undefined,
             fontFamily:
               resume.styling?.fontFamily === 'serif'
                 ? 'Merriweather, Georgia, serif'
@@ -429,6 +517,17 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
                 : 'Inter, sans-serif'
           }}
         >
+          {/* Visual Page 1 Break Indicator when content overflows a single sheet */}
+          {hasPageOverflow && (
+            <div
+              className="no-print absolute left-0 right-0 border-t-2 border-dashed border-amber-500/70 pointer-events-none flex justify-end pr-3"
+              style={{ top: `${paperDims.heightPx}px` }}
+            >
+              <span className="-mt-2.5 px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold rounded border border-amber-300 shadow-sm">
+                Page 1 Break ({paperFormat === 'letter' ? '11in' : '297mm'})
+              </span>
+            </div>
+          )}
           {/* Header Block */}
           <div className="text-center space-y-1.5 border-b border-slate-200 pb-5">
             <h1
