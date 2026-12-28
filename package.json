@@ -30,6 +30,7 @@
     "test:versions": "tsx server/test-checkpoint-25.ts",
     "test:parser": "tsx server/test-checkpoint-26.ts",
     "test:ocr": "tsx server/test-checkpoint-27.ts",
+    "test:github": "tsx server/test-checkpoint-28.ts",
     "preview": "vite preview",
     "start": "tsx server/index.ts"
   },

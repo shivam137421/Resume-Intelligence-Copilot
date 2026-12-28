@@ -1,9 +1,24 @@
 import {
   ResumeData,
+  ProjectItem,
   ScoreBreakdown,
   HealthCheckResult,
   JobDescription
 } from '../types/resume';
+
+export interface ImportedProfilePayload {
+  platform: string;
+  username?: string;
+  fullName?: string;
+  headline?: string;
+  bio?: string;
+  location?: string;
+  avatarUrl?: string;
+  skills: string[];
+  projects: ProjectItem[];
+  stats?: Record<string, string | number>;
+  rawUrl: string;
+}
 
 const API_BASE = '/api';
 
@@ -34,13 +49,16 @@ export const apiClient = {
     return res.json();
   },
 
-  async importProfile(url: string): Promise<Partial<ResumeData>> {
+  async importProfile(url: string): Promise<{ success?: boolean; profile?: ImportedProfilePayload }> {
     const res = await fetch(`${API_BASE}/profile/import`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url })
     });
-    if (!res.ok) throw new Error('Profile extraction failed');
+    if (!res.ok) {
+      const payload = await res.json().catch(() => ({}));
+      throw new Error(typeof payload.error === 'string' ? payload.error : 'Profile extraction failed');
+    }
     return res.json();
   },
 

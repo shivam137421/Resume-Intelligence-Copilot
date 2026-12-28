@@ -4,6 +4,7 @@ import path from 'path';
 import multer from 'multer';
 import { parserService } from '../services/parserService';
 import { aiService } from '../services/aiService';
+import { profileScraperService } from '../services/profileScraperService';
 
 const router = Router();
 const upload = multer({ limits: { fileSize: 15 * 1024 * 1024 } }); // 15MB limit
@@ -167,6 +168,28 @@ router.post('/extract', upload.single('file'), async (req: Request, res: Respons
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Document extraction failed';
     res.status(422).json({ error: message });
+  }
+});
+
+/**
+ * Checkpoint 28: Profile & Repository Intelligence Extractor
+ */
+router.post('/profile/import', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { url } = req.body as { url?: string };
+    if (!url || !url.trim()) {
+      res.status(400).json({ error: 'Missing profile URL parameter' });
+      return;
+    }
+
+    const profile = await profileScraperService.extractProfile(url.trim());
+    res.json({
+      success: true,
+      profile
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Profile extraction failed';
+    res.status(400).json({ error: message });
   }
 });
 
