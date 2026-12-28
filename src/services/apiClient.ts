@@ -14,7 +14,12 @@ export const apiClient = {
     return res.json();
   },
 
-  async extractDocument(file: File): Promise<{ text: string; metadata?: Record<string, unknown> }> {
+  async extractDocument(file: File): Promise<{
+    success?: boolean;
+    extractedText: string;
+    parsedData?: Partial<ResumeData>;
+    metadata?: Record<string, unknown>;
+  }> {
     const formData = new FormData();
     formData.append('file', file);
 
@@ -22,7 +27,10 @@ export const apiClient = {
       method: 'POST',
       body: formData
     });
-    if (!res.ok) throw new Error('Extraction failed');
+    if (!res.ok) {
+      const payload = await res.json().catch(() => ({}));
+      throw new Error(typeof payload.error === 'string' ? payload.error : 'Extraction failed');
+    }
     return res.json();
   },
 

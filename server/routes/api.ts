@@ -1,8 +1,11 @@
 import { Router, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
+import multer from 'multer';
+import { parserService } from '../services/parserService';
 
 const router = Router();
+const upload = multer({ limits: { fileSize: 15 * 1024 * 1024 } }); // 15MB limit
 
 /**
  * Baseline Status Route
@@ -96,6 +99,53 @@ router.get('/config-status', (req: Request, res: Response) => {
       }
     }
   });
+});
+
+/**
+ * Checkpoint 26: Multi-Source Document Upload & Text Extraction (PDF, DOCX, TXT)
+ */
+router.post('/extract', upload.single('file'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!req.file) {
+      res.status(400).json({ error: 'No document uploaded' });
+      return;
+    }
+
+    const { originalname, buffer } = req.file;
+    const lowerName = originalname.toLowerCase();
+    let extractedText = '';
+    let metadata: Record<string, unknown> | undefined;
+
+    if (lowerName.endsWith('.pdf')) {
+      const parsed = await parserService.extractFromPdf(buffer);
+      extractedText = parsed.text;
+      metadata = parsed.metadata;
+    } else if (lowerName.endsWith('.docx') || lowerName.endsWith('.doc')) {
+      const parsed = await parserService.extractFromDocx(buffer);
+      extractedText = parsed.text;
+      metadata = parsed.metadata;
+    } else if (lowerName.endsWith('.txt') || lowerName.endsWith('.md')) {
+      const parsed = parserService.extractFromText(buffer);
+      extractedText = parsed.text;
+      metadata = parsed.metadata;
+    } else {
+      res.status(415).json({ error: 'Unsupported document format. Upload a PDF, DOCX, or TXT file.' });
+      return;
+    }
+
+    const cleanedText = parserService.cleanText(extractedText);
+    const parsedData = parserService.heuristicParseResume(cleanedText);
+
+    res.json({
+      success: true,
+      extractedText: cleanedText,
+      parsedData,
+      metadata
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Document extraction failed';
+    res.status(422).json({ error: message });
+  }
 });
 
 export default router;
