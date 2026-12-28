@@ -35,7 +35,8 @@ import {
   HistoryStackState,
   pushHistorySnapshot,
   stepHistoryBack,
-  stepHistoryForward
+  stepHistoryForward,
+  applyDiffPatchToResume
 } from '../utils/defaultResume';
 import { apiClient } from '../services/apiClient';
 import {
@@ -526,16 +527,31 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // AI Diff Patch resolutions
   const acceptPatch = useCallback((patchId: string) => {
-    setDiffPatches(prev => prev.map(p => p.id === patchId ? { ...p, applied: true } : p));
-  }, []);
+    const target = diffPatches.find((p) => p.id === patchId && !p.applied);
+    if (target) {
+      setResume(applyDiffPatchToResume(resume, target));
+    }
+    setDiffPatches((prev) => prev.map((p) => (p.id === patchId ? { ...p, applied: true } : p)));
+  }, [diffPatches, resume, setResume]);
 
   const rejectPatch = useCallback((patchId: string) => {
-    setDiffPatches(prev => prev.filter(p => p.id !== patchId));
+    setDiffPatches((prev) => prev.filter((p) => p.id !== patchId));
   }, []);
 
   const acceptAllPatches = useCallback(() => {
-    setDiffPatches(prev => prev.map(p => ({ ...p, applied: true })));
-  }, []);
+    let nextResume = deepCloneResume(resume);
+    let mutated = false;
+    diffPatches.forEach((p) => {
+      if (!p.applied) {
+        nextResume = applyDiffPatchToResume(nextResume, p);
+        mutated = true;
+      }
+    });
+    if (mutated) {
+      setResume(nextResume);
+    }
+    setDiffPatches((prev) => prev.map((p) => ({ ...p, applied: true })));
+  }, [diffPatches, resume, setResume]);
 
   const rejectAllPatches = useCallback(() => {
     setDiffPatches([]);

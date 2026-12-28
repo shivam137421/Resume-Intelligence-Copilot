@@ -116,6 +116,19 @@ export const apiClient = {
     return parseJson(res);
   },
 
+  async optimizeBullets(
+    resumeData: ResumeData,
+    targetJd?: string
+  ): Promise<{ success?: boolean; patches: AIDiffPatch[] }> {
+    const res = await fetch(`${API_BASE}/ai/optimize-bullets`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resumeData, targetJd })
+    });
+    if (!res.ok) throw new Error('Bullet optimization failed');
+    return parseJson(res);
+  },
+
   async scoreResume(resumeData: ResumeData, jdText: string = ''): Promise<ScoreBreakdown> {
     const res = await fetch(`${API_BASE}/ai/score`, {
       method: 'POST',

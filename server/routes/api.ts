@@ -264,4 +264,29 @@ router.post('/ai/jd-analyze', async (req: Request, res: Response): Promise<void>
   }
 });
 
+/**
+ * Checkpoint 34: AI Resume Bullet Optimization & Diff Patch Generator
+ */
+router.post('/ai/optimize-bullets', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const body = req.body as {
+      resumeData?: import('../../src/types/resume').ResumeData;
+      targetJd?: string;
+    };
+    if (!body.resumeData) {
+      res.status(400).json({ error: 'Missing resumeData parameter' });
+      return;
+    }
+
+    const patches = await aiService.optimizeBullets(body.resumeData, body.targetJd);
+    res.json({
+      success: true,
+      patches
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Bullet optimization failed';
+    res.status(500).json({ error: message });
+  }
+});
+
 export default router;

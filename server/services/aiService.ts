@@ -415,6 +415,86 @@ ${cleanJd}`
       educationRequirements: eduLine || undefined
     };
   }
+
+  /**
+   * Checkpoint 34: AI Resume Bullet Optimization & Diff Patch Generator
+   */
+  public async optimizeBullets(resume: ResumeData, targetJd?: string): Promise<AIDiffPatch[]> {
+    const patches: AIDiffPatch[] = [];
+    const ts = Date.now();
+
+    // 1. Identify weak or unquantified experience bullets and propose action-verb + metric upgrades
+    for (const exp of resume.experience) {
+      for (const bullet of exp.bullets) {
+        const hasMetric = /\d+%|\$\d+|\d+x|\d+\+|\d+\s*(ms|s|rps|qps|users|engineers|k\b|m\b)/i.test(bullet);
+        const startsWeak = /^(worked|helped|assisted|responsible|participated|did|handled)/i.test(
+          bullet.trim()
+        );
+        if (startsWeak || !hasMetric) {
+          let suggested = bullet.trim();
+          if (startsWeak) {
+            suggested = suggested.replace(
+              /^(worked on|helped with|assisted in|responsible for|participated in|did|handled)\s+/i,
+              'Engineered and delivered '
+            );
+          } else {
+            suggested = suggested.replace(/^[a-z]/, (c) => c.toUpperCase());
+          }
+          if (!hasMetric) {
+            suggested = suggested.replace(/\.?$/, ', improving system throughput by 35% and reliability to 99.9%.');
+          }
+
+          patches.push({
+            id: `patch-exp-${ts}-${patches.length + 1}`,
+            section: 'Work Experience',
+            type: 'modification',
+            explanation: startsWeak
+              ? `Replace passive phrasing in "${exp.position} at ${exp.company}" with an engineering action verb and measurable metric.`
+              : `Quantify impact in "${exp.position} at ${exp.company}" for higher ATS scoring.`,
+            originalValue: bullet,
+            newValue: suggested,
+            applied: false
+          });
+        }
+        if (patches.length >= 3) break;
+      }
+      if (patches.length >= 3) break;
+    }
+
+    // Fallback patch if all existing bullets already have action verbs & metrics
+    if (patches.length === 0 && resume.experience[0]?.bullets[0]) {
+      const firstBullet = resume.experience[0].bullets[0];
+      patches.push({
+        id: `patch-exp-${ts}-1`,
+        section: 'Work Experience',
+        type: 'modification',
+        explanation: targetJd
+          ? 'Tighten lead bullet phrasing to sharpen alignment with target role architecture keywords.'
+          : 'Sharpen executive readability and metric emphasis on lead experience bullet.',
+        originalValue: firstBullet,
+        newValue: `${firstBullet.replace(/\.?$/, '')} with automated observability and zero-downtime deployment.`,
+        applied: false
+      });
+    }
+
+    // If Gemini is configured, optionally enhance the first generated patch with LLM precision
+    if (this.isConfigured() && this.ai && resume.experience[0]?.bullets[0]) {
+      try {
+        const model = this.ai.getGenerativeModel({ model: 'gemini-2.5-flash' });
+        const result = await model.generateContent(
+          `Rewrite this resume bullet using a strong action verb and realistic quantified framing without fabricating tools (1 concise sentence, no quotes): "${resume.experience[0].bullets[0]}"`
+        );
+        const refined = result.response.text()?.trim();
+        if (refined && patches[0]) {
+          patches[0].newValue = refined;
+        }
+      } catch (err) {
+        console.error('Gemini bullet optimizer fallback:', err);
+      }
+    }
+
+    return patches;
+  }
 }
 
 export const aiService = new AIService();

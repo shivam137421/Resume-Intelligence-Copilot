@@ -14,7 +14,8 @@ import {
   CustomSection,
   CoreSectionKey,
   ResumeSectionConfig,
-  SocialLink
+  SocialLink,
+  AIDiffPatch
 } from '../types/resume';
 
 /**
@@ -1657,4 +1658,57 @@ export const compareResumeVersions = (
     experienceDelta: versionData.experience.length - currentResume.experience.length,
     projectDelta: versionData.projects.length - currentResume.projects.length
   };
+};
+
+/**
+ * Applies a single accepted AIDiffPatch onto a deep-cloned ResumeData snapshot.
+ */
+export const applyDiffPatchToResume = (resume: ResumeData, patch: AIDiffPatch): ResumeData => {
+  const cloned = deepCloneResume(resume);
+  const newValStr = Array.isArray(patch.newValue) ? patch.newValue.join(', ') : String(patch.newValue || '');
+  const origValStr = Array.isArray(patch.originalValue)
+    ? patch.originalValue.join(', ')
+    : String(patch.originalValue || '');
+  const sectionLower = patch.section.toLowerCase();
+
+  if (patch.type === 'addition' && sectionLower.includes('skill')) {
+    if (cloned.skills.length > 0 && newValStr.trim()) {
+      const target = cloned.skills[0];
+      if (!target.skills.some((s) => s.toLowerCase() === newValStr.toLowerCase())) {
+        target.skills.push(newValStr.trim());
+      }
+    }
+    cloned.updatedAt = new Date().toISOString();
+    return cloned;
+  }
+
+  if (sectionLower.includes('summary') && newValStr) {
+    cloned.summary = newValStr;
+    cloned.updatedAt = new Date().toISOString();
+    return cloned;
+  }
+
+  if (sectionLower.includes('experience')) {
+    for (const exp of cloned.experience) {
+      const bIdx = exp.bullets.findIndex((b) => b === origValStr);
+      if (bIdx !== -1 && newValStr) {
+        exp.bullets[bIdx] = newValStr;
+        cloned.updatedAt = new Date().toISOString();
+        return cloned;
+      }
+    }
+  }
+
+  if (sectionLower.includes('project')) {
+    for (const proj of cloned.projects) {
+      const bIdx = proj.bullets.findIndex((b) => b === origValStr);
+      if (bIdx !== -1 && newValStr) {
+        proj.bullets[bIdx] = newValStr;
+        cloned.updatedAt = new Date().toISOString();
+        return cloned;
+      }
+    }
+  }
+
+  return cloned;
 };
