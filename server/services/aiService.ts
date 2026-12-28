@@ -255,6 +255,41 @@ ${rawText}`
       ]
     };
   }
+
+  /**
+   * Checkpoint 32: Read-only General Career & ATS FAQ Advisor (never mutates resume state)
+   */
+  public async processFloatingAssistantMessage(userQuestion: string): Promise<string> {
+    const trimmed = (userQuestion || '').trim();
+    if (!trimmed) {
+      return 'Ask me anything about Applicant Tracking Systems (ATS), resume structure, scoring weights, or quantified bullets!';
+    }
+
+    if (this.isConfigured() && this.ai) {
+      try {
+        const model = this.ai.getGenerativeModel({ model: 'gemini-2.5-flash' });
+        const result = await model.generateContent(
+          `Answer this general career and ATS resume question clearly in 2-3 sentences without modifying user files: "${trimmed}"`
+        );
+        const text = result.response.text()?.trim();
+        if (text) return text;
+      } catch (err) {
+        console.error('Gemini FAQ fallback:', err);
+      }
+    }
+
+    const q = trimmed.toLowerCase();
+    if (q.includes('ats')) {
+      return 'An ATS (Applicant Tracking System) is recruiting software that parses resumes for clean section headings, chronological experience dates, and matching job-description keywords to rank candidates.';
+    }
+    if (q.includes('score') || q.includes('breakdown')) {
+      return 'Your Resume Match Score evaluates 10 weighted dimensions: Keyword Match, Skill Coverage, Experience Relevance, Project Impact, Formatting, ATS Compatibility, Readability, Metrics Density, and Missing Requirements.';
+    }
+    if (q.includes('verb') || q.includes('bullet') || q.includes('metric')) {
+      return 'Strong engineering bullets lead with an active verb (e.g., Architected, Engineered, Reduced) followed by technical context and quantified impact (%, latency ms, throughput, or revenue).';
+    }
+    return 'For top ATS pass rates, keep single-column formatting, validate all GitHub/Portfolio URLs, group skills into clear categories, and tailor keywords to the target job description.';
+  }
 }
 
 export const aiService = new AIService();

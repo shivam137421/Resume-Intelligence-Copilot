@@ -223,4 +223,23 @@ router.post('/ai/chat', async (req: Request, res: Response): Promise<void> => {
   }
 });
 
+/**
+ * Checkpoint 32: Floating Career & ATS Help Advisor FAQ
+ */
+router.post('/ai/faq', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { question } = req.body as { question?: string };
+    if (!question || !question.trim()) {
+      res.status(400).json({ error: 'Missing question parameter' });
+      return;
+    }
+
+    const answer = await aiService.processFloatingAssistantMessage(question);
+    res.json({ answer });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'FAQ processing failed';
+    res.status(500).json({ error: message });
+  }
+});
+
 export default router;

@@ -37,6 +37,7 @@ import { VisualEditor } from './components/workspace/VisualEditor';
 import { ResumePreview } from './components/workspace/ResumePreview';
 import { ContentLibraryView } from './components/workspace/ContentLibraryView';
 import { AICopilotChat } from './components/workspace/AICopilotChat';
+import { FloatingAssistant } from './components/workspace/FloatingAssistant';
 import { CreateResumeOptions, HeaderData } from './types/resume';
 import {
   deepCloneResume,
@@ -604,7 +605,7 @@ function WorkspaceContent() {
       </main>
 
       {/* Persistent Bottom Status Bar across all 8 Tabs */}
-      <footer className="bg-slate-900/90 border-t border-slate-800/80 px-4 sm:px-8 py-2 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2 select-none">
+      <footer className="no-print bg-slate-900/90 border-t border-slate-800/80 px-4 sm:px-8 py-2 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2 select-none">
         <div className="flex items-center space-x-3">
           <span className="flex items-center gap-1 text-slate-300">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -641,6 +642,8 @@ function WorkspaceContent() {
         </div>
       </footer>
 
+      {/* Floating Career & ATS FAQ Advisor */}
+      <FloatingAssistant />
     </div>
   );
 }
