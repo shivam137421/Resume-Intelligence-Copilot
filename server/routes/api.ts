@@ -256,6 +256,10 @@ router.post('/ai/jd-analyze', async (req: Request, res: Response): Promise<void>
       res.status(400).json({ error: 'Missing jdText parameter' });
       return;
     }
+    if (jdText.length > 40000) {
+      res.status(413).json({ error: 'Job description exceeds 40,000 character limit.' });
+      return;
+    }
 
     const extracted = await aiService.analyzeJd(jdText);
     res.json({

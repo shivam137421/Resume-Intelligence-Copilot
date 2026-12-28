@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, Component, ErrorInfo, ReactNode } from 'react';
 import {
   Sparkles,
   LayoutDashboard,
@@ -368,7 +368,7 @@ function WorkspaceContent() {
             )}
           </span>
           <span className="text-slate-600">&bull;</span>
-          <span className="text-[11px] text-brand-400 font-medium">Checkpoint 15 Synced</span>
+          <span className="text-[11px] text-emerald-400 font-medium">Protected Session</span>
         </div>
       </footer>
 
@@ -378,13 +378,68 @@ function WorkspaceContent() {
   );
 }
 
+interface ErrorBoundaryState {
+  hasError: boolean;
+  errorMessage: string;
+}
+
+export class WorkspaceErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
+  public state: ErrorBoundaryState = { hasError: false, errorMessage: '' };
+
+  public static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return {
+      hasError: true,
+      errorMessage: error.message || 'An unexpected rendering issue occurred.'
+    };
+  }
+
+  public componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error('WorkspaceErrorBoundary caught exception:', error, info.componentStack);
+  }
+
+  public render(): ReactNode {
+    if (this.state.hasError) {
+      return (
+        <div
+          id="workspace-error-fallback"
+          className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6"
+        >
+          <div className="max-w-md w-full bg-slate-900 border border-rose-500/30 rounded-2xl p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center space-x-2 text-rose-400">
+              <AlertCircle className="w-5 h-5" />
+              <h2 className="text-base font-bold text-white">Workspace Recovery Mode</h2>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Your local resume data remains safely preserved. Recover the workspace or reset the current view below.
+            </p>
+            <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono text-rose-300 break-words">
+              {this.state.errorMessage}
+            </div>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, errorMessage: '' })}
+              className="w-full py-2 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-xl transition-colors"
+            >
+              Recover Workspace
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
+}
+
 export function App() {
   return (
-    <AuthProvider>
-      <ResumeProvider>
-        <WorkspaceContent />
-      </ResumeProvider>
-    </AuthProvider>
+    <WorkspaceErrorBoundary>
+      <AuthProvider>
+        <ResumeProvider>
+          <WorkspaceContent />
+        </ResumeProvider>
+      </AuthProvider>
+    </WorkspaceErrorBoundary>
   );
 }
 

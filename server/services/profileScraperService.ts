@@ -58,7 +58,7 @@ interface CodeforcesUserResponse {
 
 export class ProfileScraperService {
   /**
-   * Validate and normalize an external profile URL while rejecting unsafe schemes
+   * Validate and normalize an external profile URL while rejecting unsafe schemes and internal SSRF targets
    */
   public normalizeProfileUrl(rawUrl: string): URL {
     const trimmed = (rawUrl || '').trim();
@@ -69,7 +69,24 @@ export class ProfileScraperService {
     if (lower.startsWith('javascript:') || lower.startsWith('data:') || lower.startsWith('vbscript:')) {
       throw new Error('Unsafe URL scheme is not allowed');
     }
-    return new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+    const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('Only HTTP/HTTPS profile URLs are supported');
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host.startsWith('127.') ||
+      host.startsWith('10.') ||
+      host.startsWith('169.254.') ||
+      host.startsWith('192.168.') ||
+      !host.includes('.')
+    ) {
+      throw new Error('Internal or invalid hostnames are blocked for security');
+    }
+    return parsed;
   }
 
   /**
