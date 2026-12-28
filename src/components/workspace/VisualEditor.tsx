@@ -1740,14 +1740,35 @@ export const VisualEditor: React.FC = () => {
         if (!customSec) return null;
 
         return (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] text-slate-400">
-                Custom section entries ({customSec.items.length})
-              </span>
+          <div className="space-y-3" id={`editor-custom-panel-${customSec.id}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+              <div className="flex items-center space-x-2 flex-1 min-w-[200px]">
+                <input
+                  type="text"
+                  id={`custom-section-title-${customSec.id}`}
+                  value={section.title}
+                  onChange={(e) => renameSection(section.id, e.target.value)}
+                  placeholder="Section Title (e.g. Hackathon Awards)"
+                  className="flex-1 px-2.5 py-1 bg-slate-950 border border-slate-700 rounded-lg text-xs font-semibold text-white"
+                />
+                <button
+                  type="button"
+                  id={`custom-section-toggle-${customSec.id}`}
+                  onClick={() => toggleSection(section.id)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-medium border flex items-center space-x-1 transition-colors ${
+                    section.enabled
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                      : 'bg-slate-800 border-slate-700 text-slate-400'
+                  }`}
+                >
+                  {section.enabled ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                  <span>{section.enabled ? 'Visible' : 'Hidden'}</span>
+                </button>
+              </div>
               <div className="flex items-center space-x-2">
                 <button
                   type="button"
+                  id={`custom-add-entry-${customSec.id}`}
                   onClick={() => addCustomSectionItem(customSec.id)}
                   className="px-2.5 py-1 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg flex items-center space-x-1"
                 >
@@ -1767,28 +1788,73 @@ export const VisualEditor: React.FC = () => {
 
             {customSec.items.length === 0 ? (
               <div className="p-4 rounded-xl bg-slate-900/50 border border-dashed border-slate-700 text-center text-xs text-slate-400">
-                No entries in "{customSec.title}". Empty sections are omitted from preview.
+                No entries in "{section.title}". Empty sections are omitted from preview.
               </div>
             ) : (
               customSec.items.map((item, itemIdx) => (
                 <div
                   key={item.id}
-                  className="p-3 bg-slate-900/60 border border-slate-700/60 rounded-xl space-y-2 text-xs"
+                  id={`custom-item-card-${item.id}`}
+                  className="p-3.5 bg-slate-900/60 border border-slate-700/60 rounded-xl space-y-2.5 text-xs"
                 >
-                  <div className="flex items-center space-x-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center space-x-0.5">
+                      <button
+                        type="button"
+                        disabled={itemIdx === 0}
+                        onClick={() => {
+                          const updated = [...customSec.items];
+                          const [moved] = updated.splice(itemIdx, 1);
+                          updated.splice(itemIdx - 1, 0, moved);
+                          updateCustomSection(customSec.id, { ...customSec, items: updated });
+                        }}
+                        className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                        title="Move Entry Up"
+                      >
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={itemIdx === customSec.items.length - 1}
+                        onClick={() => {
+                          const updated = [...customSec.items];
+                          const [moved] = updated.splice(itemIdx, 1);
+                          updated.splice(itemIdx + 1, 0, moved);
+                          updateCustomSection(customSec.id, { ...customSec, items: updated });
+                        }}
+                        className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                        title="Move Entry Down"
+                      >
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                     <input
                       type="text"
+                      id={`custom-item-title-${item.id}`}
                       value={item.title}
                       onChange={(e) => {
                         const updatedItems = [...customSec.items];
                         updatedItems[itemIdx] = { ...item, title: e.target.value };
                         updateCustomSection(customSec.id, { ...customSec, items: updatedItems });
                       }}
-                      placeholder="Item Title"
-                      className="flex-1 px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white font-semibold"
+                      placeholder="Entry Title (e.g. 1st Place — SF AI Hackathon)"
+                      className="flex-1 min-w-[180px] px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-white font-semibold"
                     />
                     <input
                       type="text"
+                      id={`custom-item-subtitle-${item.id}`}
+                      value={item.subtitle || ''}
+                      onChange={(e) => {
+                        const updatedItems = [...customSec.items];
+                        updatedItems[itemIdx] = { ...item, subtitle: e.target.value };
+                        updateCustomSection(customSec.id, { ...customSec, items: updatedItems });
+                      }}
+                      placeholder="Subtitle / Venue (optional)"
+                      className="w-44 px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-slate-300"
+                    />
+                    <input
+                      type="text"
+                      id={`custom-item-date-${item.id}`}
                       value={item.date || ''}
                       onChange={(e) => {
                         const updatedItems = [...customSec.items];
@@ -1805,24 +1871,61 @@ export const VisualEditor: React.FC = () => {
                         updateCustomSection(customSec.id, { ...customSec, items: updatedItems });
                       }}
                       className="p-1.5 text-slate-400 hover:text-rose-400"
+                      title="Delete Entry"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <textarea
-                    rows={2}
-                    value={item.bullets.join('\n')}
-                    onChange={(e) => {
-                      const updatedItems = [...customSec.items];
-                      updatedItems[itemIdx] = {
-                        ...item,
-                        bullets: e.target.value.split('\n').filter((line) => line.trim().length > 0)
-                      };
-                      updateCustomSection(customSec.id, { ...customSec, items: updatedItems });
-                    }}
-                    placeholder="Details or bullet points (one per line)"
-                    className="w-full p-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-300 leading-relaxed"
-                  />
+
+                  {/* Dynamic Bullet Points per Custom Entry */}
+                  <div className="space-y-1.5 pl-1" id={`custom-item-bullets-${item.id}`}>
+                    {item.bullets.map((b, bIdx) => (
+                      <div key={bIdx} className="flex items-center space-x-2">
+                        <span className="text-slate-500">•</span>
+                        <input
+                          type="text"
+                          value={b}
+                          onChange={(e) => {
+                            const nextBullets = [...item.bullets];
+                            nextBullets[bIdx] = e.target.value;
+                            const updatedItems = [...customSec.items];
+                            updatedItems[itemIdx] = { ...item, bullets: nextBullets };
+                            updateCustomSection(customSec.id, { ...customSec, items: updatedItems });
+                          }}
+                          placeholder="Impact detail or supporting metric..."
+                          className="flex-1 px-2.5 py-1 bg-slate-950 border border-slate-700 rounded-lg text-slate-200"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextBullets = item.bullets.filter((_, idx) => idx !== bIdx);
+                            const updatedItems = [...customSec.items];
+                            updatedItems[itemIdx] = { ...item, bullets: nextBullets };
+                            updateCustomSection(customSec.id, { ...customSec, items: updatedItems });
+                          }}
+                          className="p-1 text-slate-500 hover:text-rose-400"
+                          title="Delete Bullet"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      id={`add-custom-bullet-${item.id}`}
+                      onClick={() => {
+                        const updatedItems = [...customSec.items];
+                        updatedItems[itemIdx] = {
+                          ...item,
+                          bullets: [...item.bullets, 'Highlight achievement or measurable contribution.']
+                        };
+                        updateCustomSection(customSec.id, { ...customSec, items: updatedItems });
+                      }}
+                      className="text-[11px] text-brand-400 font-medium hover:underline"
+                    >
+                      + Add Bullet Point
+                    </button>
+                  </div>
                 </div>
               ))
             )}

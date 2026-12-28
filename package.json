@@ -26,6 +26,7 @@
     "test:preview": "tsx server/test-checkpoint-21.ts",
     "test:templates": "tsx server/test-checkpoint-22.ts",
     "test:styling": "tsx server/test-checkpoint-23.ts",
+    "test:custom-sections": "tsx server/test-checkpoint-24.ts",
     "preview": "vite preview",
     "start": "tsx server/index.ts"
   },

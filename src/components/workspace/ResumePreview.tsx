@@ -411,15 +411,24 @@ export const ResumePreview: React.FC<ResumePreviewProps> = ({ onSwitchToEditor }
             <div className="space-y-1.5 text-xs">
               {cs.items.map((item) => (
                 <div key={item.id} className="space-y-0.5">
-                  <div className="flex justify-between items-baseline">
-                    <span className="font-semibold text-slate-900">{item.title}</span>
+                  <div className="flex justify-between items-baseline gap-2">
+                    <span className="font-semibold text-slate-900">
+                      {item.title}
+                      {item.subtitle && (
+                        <span className="font-normal italic text-slate-700 ml-1.5">— {item.subtitle}</span>
+                      )}
+                    </span>
                     {item.date && <span className="text-[11px] text-slate-600">{item.date}</span>}
                   </div>
-                  {item.bullets.map((b, bIdx) => (
-                    <p key={bIdx} className="text-slate-800 pl-2 border-l-2 border-slate-200">
-                      {b}
-                    </p>
-                  ))}
+                  {item.bullets.length > 0 && (
+                    <ul className="list-disc list-outside ml-4 space-y-0.5 text-slate-800">
+                      {item.bullets.map((b, bIdx) => (
+                        <li key={bIdx} className="leading-relaxed">
+                          {b}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               ))}
             </div>

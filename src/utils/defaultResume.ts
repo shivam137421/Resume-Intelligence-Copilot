@@ -1540,7 +1540,7 @@ ${p.bullets.map((b) => `      \\item ${b}`).join('\n')}
         return `%-----------CUSTOM SECTION-----------\n\\section{${section.title}}\n\\begin{itemize}[leftmargin=0.15in, label={}]\n${custom.items
           .map(
             (item) => `  \\item
-    \\textbf{${item.title}}${item.subtitle ? ` -- \\textit{${item.subtitle}}` : ''} \\\\
+    \\textbf{${item.title}}${item.subtitle ? ` -- \\textit{${item.subtitle}}` : ''}${item.date ? ` (${item.date})` : ''} \\\\
     \\begin{itemize}
 ${item.bullets.map((b) => `      \\item ${b}`).join('\n')}
     \\end{itemize}`
