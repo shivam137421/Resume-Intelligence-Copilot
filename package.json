@@ -37,6 +37,7 @@
     "test:advisor": "tsx server/test-checkpoint-32.ts",
     "test:jd": "tsx server/test-checkpoint-33.ts",
     "test:diff": "tsx server/test-checkpoint-34.ts",
+    "test:score": "tsx server/test-checkpoint-35.ts",
     "preview": "vite preview",
     "start": "tsx server/index.ts"
   },

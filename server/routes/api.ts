@@ -5,6 +5,7 @@ import multer from 'multer';
 import { parserService } from '../services/parserService';
 import { aiService } from '../services/aiService';
 import { profileScraperService } from '../services/profileScraperService';
+import { scoringService } from '../services/scoringService';
 
 const router = Router();
 const upload = multer({ limits: { fileSize: 15 * 1024 * 1024 } }); // 15MB limit
@@ -285,6 +286,28 @@ router.post('/ai/optimize-bullets', async (req: Request, res: Response): Promise
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Bullet optimization failed';
+    res.status(500).json({ error: message });
+  }
+});
+
+/**
+ * Checkpoint 35: 10-Tier Weighted ATS Resume Scoring Engine
+ */
+router.post('/ai/score', (req: Request, res: Response): void => {
+  try {
+    const body = req.body as {
+      resumeData?: import('../../src/types/resume').ResumeData;
+      jdText?: string;
+    };
+    if (!body.resumeData) {
+      res.status(400).json({ error: 'Missing resumeData parameter' });
+      return;
+    }
+
+    const scoreReport = scoringService.calculateScore(body.resumeData, body.jdText || '');
+    res.json(scoreReport);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Score calculation failed';
     res.status(500).json({ error: message });
   }
 });

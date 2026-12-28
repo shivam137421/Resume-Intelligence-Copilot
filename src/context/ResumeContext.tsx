@@ -36,7 +36,8 @@ import {
   pushHistorySnapshot,
   stepHistoryBack,
   stepHistoryForward,
-  applyDiffPatchToResume
+  applyDiffPatchToResume,
+  computeLocalATSScore
 } from '../utils/defaultResume';
 import { apiClient } from '../services/apiClient';
 import {
@@ -436,15 +437,19 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     applyHistoryTransition(stepHistoryForward(current));
   }, [applyHistoryTransition]);
 
-  // Recalculate score from active resume
+  // Recalculate score from active resume (live backend or deterministic offline fallback)
   const recalculateScore = useCallback(async (jdTextOverride?: string) => {
+    const text = jdTextOverride ?? activeJd?.rawText ?? '';
     try {
-      const text = jdTextOverride || activeJd?.rawText || '';
       const score = await apiClient.scoreResume(resume, text);
       setScoreReport(score);
     } catch {
-      // Graceful offline fallback
+      setScoreReport(computeLocalATSScore(resume, text));
     }
+  }, [resume, activeJd]);
+
+  useEffect(() => {
+    setScoreReport(computeLocalATSScore(resume, activeJd?.rawText || ''));
   }, [resume, activeJd]);
 
   // Run health check

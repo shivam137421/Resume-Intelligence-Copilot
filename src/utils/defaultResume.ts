@@ -15,7 +15,8 @@ import {
   CoreSectionKey,
   ResumeSectionConfig,
   SocialLink,
-  AIDiffPatch
+  AIDiffPatch,
+  ScoreBreakdown
 } from '../types/resume';
 
 /**
@@ -1711,4 +1712,67 @@ export const applyDiffPatchToResume = (resume: ResumeData, patch: AIDiffPatch): 
   }
 
   return cloned;
+};
+
+/**
+ * Deterministic client-side ATS score calculator mirroring ScoringService for instant offline calculation.
+ */
+export const computeLocalATSScore = (resume: ResumeData, jdText: string = ''): ScoreBreakdown => {
+  const cleanJd = (jdText || '').toLowerCase();
+  const lexicon = [
+    'typescript', 'javascript', 'react', 'next.js', 'node.js', 'express',
+    'python', 'go', 'rust', 'sql', 'postgresql', 'supabase', 'mongodb',
+    'redis', 'docker', 'kubernetes', 'aws', 'graphql', 'ci/cd', 'microservices'
+  ];
+  const allSkills = resume.skills.filter((c) => c.enabled !== false).flatMap((c) => c.skills);
+  const textCorpus = [
+    resume.header.fullName,
+    resume.summary,
+    ...allSkills,
+    ...resume.experience.flatMap((e) => [e.company, e.position, ...e.bullets]),
+    ...resume.projects.flatMap((p) => [p.title, p.description, ...p.bullets, ...p.technologies])
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  const targets = cleanJd.length > 20 ? lexicon.filter((k) => cleanJd.includes(k)) : lexicon.slice(0, 12);
+  const matchingSkills = targets.filter((k) => textCorpus.includes(k));
+  const missingSkills = targets.filter((k) => !textCorpus.includes(k));
+
+  const kwScore = targets.length > 0 ? Math.round((matchingSkills.length / targets.length) * 100) : 0;
+  const skillScore = Math.min(100, Math.round((allSkills.length / 12) * 100));
+  const totalBullets = resume.experience.reduce((acc, e) => acc + e.bullets.length, 0);
+  const expScore = resume.experience.length === 0 ? 0 : Math.min(100, Math.round((totalBullets / 6) * 100));
+  const projectScore = Math.min(100, Math.round((resume.projects.length / 3) * 100));
+  const formatScore = (resume.header.fullName ? 40 : 0) + (resume.header.email ? 35 : 0) + (resume.summary ? 25 : 0);
+  const atsScore = (resume.experience.length > 0 ? 40 : 0) + (resume.education.length > 0 ? 30 : 0) + (allSkills.length > 0 ? 30 : 0);
+  const summaryWords = resume.summary.trim().split(/\s+/).filter(Boolean).length;
+  const readabilityScore = summaryWords >= 20 && summaryWords <= 85 ? 95 : summaryWords > 0 ? 75 : 40;
+  const metricsCount = (textCorpus.match(/\b\d+(\.\d+)?%|\$\d+[\dkKmMbB]*|\b\d+(x|ms|rps|qps|k|m)\b/gi) || []).length;
+  const contentScore = Math.min(100, Math.round((metricsCount / 5) * 100));
+  const missingReqScore = targets.length > 0 ? Math.max(0, Math.round(100 - (missingSkills.length / targets.length) * 100)) : 100;
+
+  const categories: ScoreBreakdown['categories'] = {
+    keywordMatch: { name: 'Keyword Match', score: kwScore, maxScore: 100, weight: 0.2, explanation: `Matched ${matchingSkills.length} of ${targets.length} target keywords.` },
+    skillCoverage: { name: 'Skill Density', score: skillScore, maxScore: 100, weight: 0.15, explanation: `Listed ${allSkills.length} technical skills.` },
+    experienceRelevance: { name: 'Experience Impact', score: expScore, maxScore: 100, weight: 0.15, explanation: `${totalBullets} work experience bullets across ${resume.experience.length} roles.` },
+    projectRelevance: { name: 'Project Evidence', score: projectScore, maxScore: 100, weight: 0.1, explanation: `${resume.projects.length} technical projects documented.` },
+    formatting: { name: 'Contact & Header', score: formatScore, maxScore: 100, weight: 0.1, explanation: 'Contact header completeness check.' },
+    atsCompatibility: { name: 'ATS Compatibility', score: atsScore, maxScore: 100, weight: 0.1, explanation: 'Core sections structure check.' },
+    readability: { name: 'Summary Readability', score: readabilityScore, maxScore: 100, weight: 0.05, explanation: `Summary contains ${summaryWords} words.` },
+    contentQuality: { name: 'Quantifiable Metrics', score: contentScore, maxScore: 100, weight: 0.1, explanation: `${metricsCount} quantified metrics detected.` },
+    missingRequirements: { name: 'Requirement Alignment', score: missingReqScore, maxScore: 100, weight: 0.05, explanation: `${missingSkills.length} missing target skills.` }
+  };
+
+  const overallScore = Math.round(
+    Object.values(categories).reduce((sum, cat) => sum + cat.score * cat.weight, 0)
+  );
+
+  return {
+    overallScore,
+    categories,
+    matchingSkills,
+    missingSkills,
+    actionableSuggestions: []
+  };
 };
