@@ -37,7 +37,8 @@ import {
   stepHistoryBack,
   stepHistoryForward,
   applyDiffPatchToResume,
-  computeLocalATSScore
+  computeLocalATSScore,
+  computeLocalHealthAudit
 } from '../utils/defaultResume';
 import { apiClient } from '../services/apiClient';
 import {
@@ -452,14 +453,18 @@ export const ResumeProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setScoreReport(computeLocalATSScore(resume, activeJd?.rawText || ''));
   }, [resume, activeJd]);
 
-  // Run health check
+  // Run health check (live backend or deterministic offline fallback)
   const runHealthCheck = useCallback(async () => {
     try {
       const result = await apiClient.runHealthCheck(resume);
       setHealthCheck(result);
     } catch {
-      // Graceful offline fallback
+      setHealthCheck(computeLocalHealthAudit(resume));
     }
+  }, [resume]);
+
+  useEffect(() => {
+    setHealthCheck(computeLocalHealthAudit(resume));
   }, [resume]);
 
   // LaTeX compiler & source synchronizer

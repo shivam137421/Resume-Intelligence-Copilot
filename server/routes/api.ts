@@ -6,6 +6,7 @@ import { parserService } from '../services/parserService';
 import { aiService } from '../services/aiService';
 import { profileScraperService } from '../services/profileScraperService';
 import { scoringService } from '../services/scoringService';
+import { healthCheckService } from '../services/healthCheckService';
 
 const router = Router();
 const upload = multer({ limits: { fileSize: 15 * 1024 * 1024 } }); // 15MB limit
@@ -308,6 +309,27 @@ router.post('/ai/score', (req: Request, res: Response): void => {
     res.json(scoreReport);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Score calculation failed';
+    res.status(500).json({ error: message });
+  }
+});
+
+/**
+ * Checkpoint 36: Keyword Gap Analysis & Resume Health Diagnostic Scanner
+ */
+router.post('/health-check', (req: Request, res: Response): void => {
+  try {
+    const body = req.body as {
+      resumeData?: import('../../src/types/resume').ResumeData;
+    };
+    if (!body.resumeData) {
+      res.status(400).json({ error: 'Missing resumeData parameter' });
+      return;
+    }
+
+    const audit = healthCheckService.auditResume(body.resumeData);
+    res.json(audit);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Health audit failed';
     res.status(500).json({ error: message });
   }
 });

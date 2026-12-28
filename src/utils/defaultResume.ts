@@ -16,7 +16,9 @@ import {
   ResumeSectionConfig,
   SocialLink,
   AIDiffPatch,
-  ScoreBreakdown
+  ScoreBreakdown,
+  HealthCheckResult,
+  HealthCheckIssue
 } from '../types/resume';
 
 /**
@@ -1775,4 +1777,102 @@ export const computeLocalATSScore = (resume: ResumeData, jdText: string = ''): S
     missingSkills,
     actionableSuggestions: []
   };
+};
+
+/**
+ * Deterministic client-side resume health & duplicate skill diagnostic scanner.
+ */
+export const computeLocalHealthAudit = (resume: ResumeData): HealthCheckResult => {
+  const issues: HealthCheckIssue[] = [];
+  if (!resume.header.email.trim()) {
+    issues.push({
+      id: 'hc-email-missing',
+      severity: 'error',
+      category: 'Formatting',
+      message: 'Email address is missing in resume header.',
+      section: 'Header',
+      fixSuggestion: 'Add a valid email address in the Visual Editor.'
+    });
+  }
+
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  resume.skills.forEach((cat) => {
+    cat.skills.forEach((sk) => {
+      const lower = sk.trim().toLowerCase();
+      if (!lower) return;
+      if (seen.has(lower)) duplicates.add(sk.trim());
+      else seen.add(lower);
+    });
+  });
+  if (duplicates.size > 0) {
+    issues.push({
+      id: 'hc-duplicate-skills',
+      severity: 'warning',
+      category: 'Duplicate Skills',
+      message: `Duplicate skills found: ${Array.from(duplicates).join(', ')}`,
+      section: 'Skills',
+      fixSuggestion: 'Click "Deduplicate Skills" to automatically clean repeated skills.'
+    });
+  }
+
+  const weakPhrases = ['worked on', 'responsible for', 'helped with', 'assisted in', 'handled', 'did'];
+  const weakCount = resume.experience
+    .flatMap((e) => e.bullets)
+    .filter((b) => weakPhrases.some((w) => b.toLowerCase().includes(w))).length;
+  if (weakCount > 0) {
+    issues.push({
+      id: 'hc-weak-verbs',
+      severity: 'warning',
+      category: 'Bullet Quality',
+      message: `Detected ${weakCount} bullet point(s) with weak verbs (e.g. "worked on").`,
+      section: 'Experience',
+      fixSuggestion: 'Upgrade with strong action verbs (Architected, Engineered, Optimized).'
+    });
+  }
+
+  resume.experience.forEach((exp) => {
+    if (!exp.startDate.trim()) {
+      issues.push({
+        id: `hc-date-${exp.id}`,
+        severity: 'error',
+        category: 'Dates',
+        message: `Missing start date for ${exp.company || 'role'}.`,
+        section: 'Experience',
+        fixSuggestion: 'Set YYYY-MM start date.'
+      });
+    }
+  });
+
+  const totalErrors = issues.filter((i) => i.severity === 'error').length;
+  const totalWarnings = issues.filter((i) => i.severity === 'warning').length;
+  const totalInfos = issues.filter((i) => i.severity === 'info').length;
+  const overallHealthScore = Math.max(0, 100 - totalErrors * 20 - totalWarnings * 7 - totalInfos * 2);
+
+  return {
+    overallHealthScore,
+    issues,
+    totalErrors,
+    totalWarnings,
+    totalInfos
+  };
+};
+
+/**
+ * Removes case-insensitive duplicate skills across all skill categories while keeping order.
+ */
+export const deduplicateResumeSkills = (resume: ResumeData): ResumeData => {
+  const cloned = deepCloneResume(resume);
+  const seen = new Set<string>();
+  cloned.skills = cloned.skills.map((cat) => ({
+    ...cat,
+    skills: cat.skills.filter((sk) => {
+      const lower = sk.trim().toLowerCase();
+      if (!lower || seen.has(lower)) return false;
+      seen.add(lower);
+      return true;
+    })
+  }));
+  cloned.updatedAt = new Date().toISOString();
+  return cloned;
 };

@@ -40,6 +40,7 @@ import { AICopilotChat } from './components/workspace/AICopilotChat';
 import { FloatingAssistant } from './components/workspace/FloatingAssistant';
 import { JDIntelligenceView } from './components/workspace/JDIntelligenceView';
 import { AIDiffViewer } from './components/workspace/AIDiffViewer';
+import { HealthCheckView } from './components/workspace/HealthCheckView';
 import { CreateResumeOptions, HeaderData } from './types/resume';
 import {
   deepCloneResume,
@@ -357,80 +358,7 @@ function WorkspaceContent() {
         {/* TAB 7: HEALTH CHECK VIEW                                  */}
         {/* ========================================================= */}
         {activeTab === 'health-check' && (
-          <div className="space-y-6 animate-in fade-in duration-150">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-              <div>
-                <h1 className="text-xl font-bold text-white flex items-center gap-2">
-                  <Stethoscope className="w-5 h-5 text-cyan-400" />
-                  Automated Resume Health Diagnostic
-                </h1>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Static analysis checking ATS compliance, grammar, metrics, and bullet strength.
-                </p>
-              </div>
-              <div className="flex items-center space-x-2">
-                <span className="text-xl font-extrabold text-cyan-400">96 / 100</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-                <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                  ATS Parser Compatibility
-                </h3>
-                <div className="text-2xl font-bold text-emerald-400">100%</div>
-                <p className="text-xs text-slate-400 mt-1">
-                  Clean single-column parsing, zero unreadable text frames or complex SVGs.
-                </p>
-              </div>
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-                <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                  Quantified Metrics Density
-                </h3>
-                <div className="text-2xl font-bold text-emerald-400">92%</div>
-                <p className="text-xs text-slate-400 mt-1">
-                  7 of 8 experience and project bullets include measurable percentage or latency metrics.
-                </p>
-              </div>
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-                <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                  Action Verb Diversity
-                </h3>
-                <div className="text-2xl font-bold text-cyan-400">95%</div>
-                <p className="text-xs text-slate-400 mt-1">
-                  Strong verbs used: Architected, Engineered, Spearheaded, Optimized.
-                </p>
-              </div>
-            </div>
-
-            {/* Diagnostic Item List */}
-            <div className="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
-              <h3 className="text-sm font-semibold text-white">Diagnostic Rule Checks</h3>
-              <div className="space-y-2 text-xs">
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-lg flex items-center justify-between text-emerald-200">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>Contact information contains valid email, phone, and location</span>
-                  </div>
-                  <span className="font-semibold text-emerald-400">PASS</span>
-                </div>
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-lg flex items-center justify-between text-emerald-200">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>Experience dates are consistently ordered (chronological reverse)</span>
-                  </div>
-                  <span className="font-semibold text-emerald-400">PASS</span>
-                </div>
-                <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg flex items-center justify-between text-amber-200">
-                  <div className="flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-amber-400" />
-                    <span>GitHub profile link recommended for Software Engineering role</span>
-                  </div>
-                  <span className="font-semibold text-amber-400">INFO</span>
-                </div>
-              </div>
-            </div>
-          </div>
+          <HealthCheckView />
         )}
 
         {/* ========================================================= */}
